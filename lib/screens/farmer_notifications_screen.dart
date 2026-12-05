@@ -1,6 +1,5 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../services/kisan_api_service.dart';
 
 class FarmerNotificationsScreen extends StatefulWidget {
   const FarmerNotificationsScreen({super.key});
@@ -18,76 +17,65 @@ class _FarmerNotificationsScreenState
   final Color darkGreen = const Color(0xFF0B3D2E);
   final Color background = const Color(0xFFF7FAF8);
 
-  // ============================================================
-  // CURRENT USER
-  // ============================================================
+  bool _loading = true;
+  List<Map<String, dynamic>> _notifications = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadNotifications();
+  }
 
   String? get farmerId {
-    return FirebaseAuth.instance.currentUser?.uid;
+    final uid = KisanApiService.instance.currentUserId;
+    return uid.isEmpty ? null : uid;
   }
 
-  // ============================================================
-  // NOTIFICATIONS STREAM
-  // ============================================================
-
-  Stream<QuerySnapshot<Map<String, dynamic>>>
-      get notificationStream {
-    final uid = farmerId;
-
-    if (uid == null) {
-      return const Stream.empty();
+  Future<void> _loadNotifications() async {
+    try {
+      final list = await KisanApiService.instance.listNotifications();
+      if (mounted) {
+        setState(() {
+          _notifications = list.map((n) {
+            return <String, dynamic>{
+              ...n,
+              'isRead': n['is_read'] == 1 || n['is_read'] == true || n['isRead'] == true,
+              'createdAt': n['created_at'] ?? n['createdAt'],
+            };
+          }).toList();
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
     }
-
-    return FirebaseFirestore.instance
-        .collection('notifications')
-        .where('recipientId', isEqualTo: uid)
-        .snapshots();
   }
-
-  // ============================================================
-  // MARK ONE AS READ
-  // ============================================================
 
   Future<void> markAsRead(String notificationId) async {
     try {
-      await FirebaseFirestore.instance
-          .collection('notifications')
-          .doc(notificationId)
-          .update({
-        'isRead': true,
-      });
+      await KisanApiService.instance.markNotificationRead(notificationId);
+      if (mounted) {
+        setState(() {
+          for (final n in _notifications) {
+            if (n['id']?.toString() == notificationId) {
+              n['isRead'] = true;
+            }
+          }
+        });
+      }
     } catch (e) {
-      debugPrint(
-        'MARK NOTIFICATION READ ERROR: $e',
-      );
+      debugPrint('MARK NOTIFICATION READ ERROR: $e');
     }
   }
 
-  // ============================================================
-  // MARK ALL AS READ
-  // ============================================================
-
-  Future<void> markAllAsRead(
-    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
-  ) async {
+  Future<void> markAllAsRead(List<Map<String, dynamic>> docs) async {
     try {
-      final batch =
-          FirebaseFirestore.instance.batch();
-
-      for (final doc in docs) {
-        final data = doc.data();
-
-        if (data['isRead'] != true) {
-          batch.update(
-            doc.reference,
-            {
-              'isRead': true,
-            },
-          );
+      for (final data in docs) {
+        if (data['isRead'] != true && data['id'] != null) {
+          await KisanApiService.instance.markNotificationRead(data['id'].toString());
         }
       }
-
-      await batch.commit();
+      await _loadNotifications();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -233,13 +221,14 @@ class _FarmerNotificationsScreenState
       return '';
     }
 
-    DateTime date;
+    DateTime? date;
 
-    if (timestamp is Timestamp) {
-      date = timestamp.toDate();
-    } else if (timestamp is DateTime) {
+    if (timestamp is DateTime) {
       date = timestamp;
-    } else {
+    } else if (timestamp is String) {
+      date = DateTime.tryParse(timestamp);
+    }
+    if (date == null) {
       return '';
     }
 
@@ -302,41 +291,19 @@ class _FarmerNotificationsScreenState
         ),
 
         actions: [
-          StreamBuilder<
-              QuerySnapshot<Map<String, dynamic>>>(
-            stream: notificationStream,
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) {
-                return const SizedBox();
-              }
-
-              final docs =
-                  snapshot.data!.docs;
-
-              final unread =
-                  docs.where(
-                (doc) =>
-                    doc.data()['isRead'] != true,
-              ).toList();
-
-              if (unread.isEmpty) {
-                return const SizedBox();
-              }
-
-              return TextButton(
-                onPressed: () {
-                  markAllAsRead(docs);
-                },
-                child: const Text(
-                  'Mark all as read',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                  ),
+          if (_notifications.any((n) => n['isRead'] != true))
+            TextButton(
+              onPressed: () {
+                markAllAsRead(_notifications);
+              },
+              child: const Text(
+                'Mark all as read',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
                 ),
-              );
-            },
-          ),
+              ),
+            ),
         ],
       ),
 
@@ -373,94 +340,51 @@ class _FarmerNotificationsScreenState
           // ====================================================
 
           Expanded(
-            child: StreamBuilder<
-                QuerySnapshot<Map<String, dynamic>>>(
-              stream: notificationStream,
-
-              builder: (context, snapshot) {
-                if (snapshot.connectionState ==
-                    ConnectionState.waiting) {
-                  return Center(
+            child: _loading
+                ? Center(
                     child: CircularProgressIndicator(
                       color: green,
                     ),
-                  );
-                }
+                  )
+                : Builder(
+                    builder: (context) {
+                      final docs = _notifications.where((doc) {
+                        return matchesFilter(doc);
+                      }).toList();
 
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Text(
-                      'Unable to load notifications',
-                      style: TextStyle(
-                        color: Colors.grey.shade700,
-                      ),
-                    ),
-                  );
-                }
+                      if (docs.isEmpty) {
+                        return _emptyState();
+                      }
 
-                if (!snapshot.hasData) {
-                  return _emptyState();
-                }
+                      return RefreshIndicator(
+                        onRefresh: _loadNotifications,
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(
+                            16,
+                            20,
+                            16,
+                            30,
+                          ),
+                          children: [
+                            const Text(
+                              'Today',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF171717),
+                              ),
+                            ),
 
-                final allDocs =
-                    snapshot.data!.docs.toList();
+                            const SizedBox(height: 12),
 
-                // Sort newest first.
-                allDocs.sort((a, b) {
-                  final aTime =
-                      a.data()['createdAt'];
-
-                  final bTime =
-                      b.data()['createdAt'];
-
-                  if (aTime is Timestamp &&
-                      bTime is Timestamp) {
-                    return bTime
-                        .compareTo(aTime);
-                  }
-
-                  return 0;
-                });
-
-                final docs =
-                    allDocs.where((doc) {
-                  return matchesFilter(
-                    doc.data(),
-                  );
-                }).toList();
-
-                if (docs.isEmpty) {
-                  return _emptyState();
-                }
-
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(
-                    16,
-                    20,
-                    16,
-                    30,
+                            ...docs.map(
+                              (doc) => _notificationCard(doc),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
-                  children: [
-                    const Text(
-                      'Today',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF171717),
-                      ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    ...docs.map(
-                      (doc) => _notificationCard(
-                        doc,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
           ),
         ],
       ),
@@ -529,9 +453,9 @@ class _FarmerNotificationsScreenState
   // ============================================================
 
   Widget _notificationCard(
-    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+    Map<String, dynamic> data,
   ) {
-    final data = doc.data();
+    final docId = (data['id'] ?? '').toString();
 
     final type =
         (data['type'] ?? '').toString();
@@ -555,7 +479,7 @@ class _FarmerNotificationsScreenState
 
     return GestureDetector(
       onTap: () async {
-        await markAsRead(doc.id);
+        await markAsRead(docId);
 
         // For now, new orders can open
         // the farmer orders screen later.

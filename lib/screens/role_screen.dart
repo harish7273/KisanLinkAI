@@ -4,6 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'buyer_login_screen.dart';
 import 'delivery/delivery_login_screen.dart';
 import '../widgets/language_switch_button.dart';
+import '../widgets/server_config_dialog.dart';
+import '../services/kisan_api_service.dart';
 import '../services/language_service.dart';
 
 class RoleScreen extends StatefulWidget {
@@ -98,12 +100,27 @@ class _RoleScreenState extends State<RoleScreen> {
               ),
               child: Column(
                 children: [
-                  // Language
-                  const SizedBox(
+                  // Cloud Server & Language
+                  SizedBox(
                     height: 48,
-                    child: Align(
-                      alignment: Alignment.topRight,
-                      child: LanguageSwitchButton(compact: true),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        ValueListenableBuilder<bool>(
+                          valueListenable: KisanApiService.instance.isBackendOnlineNotifier,
+                          builder: (_, isOnline, _) => IconButton(
+                            tooltip: 'Cloud Server Settings',
+                            onPressed: () => showKisanServerConfigDialog(context),
+                            icon: Icon(
+                              isOnline ? Icons.cloud_done_rounded : Icons.cloud_queue_rounded,
+                              color: isOnline ? const Color(0xFF72D13C) : Colors.white70,
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const LanguageSwitchButton(compact: true),
+                      ],
                     ),
                   ),
 

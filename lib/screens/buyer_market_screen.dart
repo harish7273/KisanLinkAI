@@ -1,11 +1,12 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'package:google_fonts/google_fonts.dart';
 
 import '../models/product_model.dart';
+import '../services/cart_service.dart';
+import '../services/kisan_api_service.dart';
 import '../services/language_service.dart';
+import '../services/product_service.dart';
 import '../widgets/create_demand_sheet.dart';
 import 'cart_screen.dart';
 import 'chat_screen.dart';
@@ -287,15 +288,10 @@ class _BuyerMarketScreenState extends State<BuyerMarketScreen> {
                     size: 24,
                   ),
 
-                  StreamBuilder<
-                      QuerySnapshot<
-                          Map<String, dynamic>>>(
-                    stream: _cartItemsStream(),
-                    builder:
-                        (context, snapshot) {
-                      final count =
-                          snapshot.data?.docs.length ??
-                              0;
+                  ValueListenableBuilder<int>(
+                    valueListenable: CartService.instance.versionNotifier,
+                    builder: (context, _, __) {
+                      final count = CartService.instance.itemCount;
 
                       return Positioned(
                         right: -5,
@@ -334,27 +330,6 @@ class _BuyerMarketScreenState extends State<BuyerMarketScreen> {
         ],
       ),
     );
-  }
-
-  // ============================================================
-  // CART STREAM
-  // ============================================================
-
-  Stream<
-      QuerySnapshot<Map<String, dynamic>>>
-      _cartItemsStream() {
-    final user =
-        FirebaseAuth.instance.currentUser;
-
-    if (user == null) {
-      return const Stream.empty();
-    }
-
-    return FirebaseFirestore.instance
-        .collection('carts')
-        .doc(user.uid)
-        .collection('items')
-        .snapshots();
   }
 
   // ============================================================
@@ -955,35 +930,25 @@ class _BuyerMarketScreenState extends State<BuyerMarketScreen> {
   // ============================================================
 
   Widget _buildProducts() {
-    return StreamBuilder<
-        QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore
-          .instance
-          .collection('products')
-          .snapshots(),
-      builder:
-          (context, snapshot) {
+    return StreamBuilder<List<ProductModel>>(
+      stream: ProductService().getProducts(),
+      builder: (context, snapshot) {
         if (snapshot.hasError) {
           return SliverToBoxAdapter(
-            child:
-                _buildErrorState(
-              snapshot.error
-                  .toString(),
+            child: _buildErrorState(
+              snapshot.error.toString(),
             ),
           );
         }
 
-        if (snapshot.connectionState ==
-            ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
           return const SliverToBoxAdapter(
             child: Padding(
-              padding:
-                  EdgeInsets.symmetric(
+              padding: EdgeInsets.symmetric(
                 vertical: 80,
               ),
               child: Center(
-                child:
-                    CircularProgressIndicator(
+                child: CircularProgressIndicator(
                   color: orange,
                   strokeWidth: 2,
                 ),
@@ -992,35 +957,7 @@ class _BuyerMarketScreenState extends State<BuyerMarketScreen> {
           );
         }
 
-        final documents =
-            snapshot.data?.docs ??
-                [];
-
-        List<ProductModel>
-            products = [];
-
-        for (final doc
-            in documents) {
-          try {
-            final data =
-                Map<String, dynamic>.from(
-              doc.data(),
-            );
-
-            data['id'] =
-                data['id'] ?? doc.id;
-
-            products.add(
-              _productFromFirestore(
-                data,
-              ),
-            );
-          } catch (e) {
-            debugPrint(
-              'Product parse error: $e',
-            );
-          }
-        }
+        List<ProductModel> products = List<ProductModel>.from(snapshot.data ?? []);
 
         products =
             products.where(
@@ -1133,10 +1070,8 @@ class _BuyerMarketScreenState extends State<BuyerMarketScreen> {
     dynamic createdAt =
         data['createdAt'];
 
-    if (createdAt is Timestamp) {
-      createdAt =
-          createdAt.toDate()
-              .toIso8601String();
+    if (createdAt is DateTime) {
+      createdAt = createdAt.toIso8601String();
     }
 
     if (createdAt == null ||
@@ -2432,103 +2367,21 @@ class _BuyerMarketScreenState extends State<BuyerMarketScreen> {
     ProductModel product,
   ) async {
     try {
-      final user =
-          FirebaseAuth
-              .instance
-              .currentUser;
-
-      if (user == null) {
+      if (KisanApiService.instance.currentUserId.isEmpty) {
         _showSnackBar(
           'Please login to add items to your cart.',
         );
         return;
       }
 
-      final productId =
-          product.id.trim();
-
-      if (productId.isEmpty) {
+      if (product.id.trim().isEmpty) {
         _showSnackBar(
           'Unable to add this product. Product ID is missing.',
         );
         return;
       }
 
-      final cartItemRef =
-          FirebaseFirestore
-              .instance
-              .collection(
-                'carts',
-              )
-              .doc(user.uid)
-              .collection(
-                'items',
-              )
-              .doc(productId);
-
-      final existing =
-          await cartItemRef.get();
-
-      if (existing.exists) {
-        final existingData =
-            existing.data() ??
-                {};
-
-        final currentQuantity =
-            (existingData[
-                        'quantity']
-                    as num?)
-                ?.toDouble() ??
-            1.0;
-
-        await cartItemRef.update({
-          'quantity':
-              currentQuantity + 1,
-          'updatedAt':
-              FieldValue
-                  .serverTimestamp(),
-        });
-      } else {
-        final resolvedImage =
-            _resolveProductImage(
-          product,
-        );
-
-        await cartItemRef.set({
-          'productId':
-              productId,
-          'name':
-              product.name,
-          'farmerId':
-              product.farmerId,
-          'farmerName':
-              product.farmerName,
-          'location':
-              product.location,
-          'image':
-              resolvedImage,
-          'unit':
-              product.unit,
-          'quality':
-              product.quality,
-          'price':
-              product.price,
-          'quantity':
-              1.0,
-          'originalPrice':
-              product.price,
-          'fromNegotiation':
-              false,
-          'dealAccepted':
-              false,
-          'addedAt':
-              FieldValue
-                  .serverTimestamp(),
-          'updatedAt':
-              FieldValue
-                  .serverTimestamp(),
-        });
-      }
+      CartService.instance.addProduct(product);
 
       if (!mounted) return;
 
@@ -2537,21 +2390,8 @@ class _BuyerMarketScreenState extends State<BuyerMarketScreen> {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) =>
-              const CartScreen(),
+          builder: (_) => const CartScreen(),
         ),
-      );
-    } on FirebaseException catch (e) {
-      debugPrint(
-        'ADD TO CART FIREBASE ERROR: '
-        '${e.code} - ${e.message}',
-      );
-
-      if (!mounted) return;
-
-      _showSnackBar(
-        'Could not add to cart: '
-        '${e.message ?? e.code}',
       );
     } catch (e) {
       debugPrint(

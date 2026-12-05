@@ -1,9 +1,9 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../services/kisan_api_service.dart';
+import '../widgets/server_config_dialog.dart';
 import 'buyer_registration_screen.dart';
-import 'main_screen.dart';
+import 'verification_status_screen.dart';
 
 class BuyerLoginScreen extends StatefulWidget {
   const BuyerLoginScreen({super.key});
@@ -42,155 +42,41 @@ class _BuyerLoginScreenState
     }
 
     final rawInput = _usernameController.text.trim();
-    final bool isEmail = rawInput.contains('@');
-    final String cleanUsername = isEmail
-        ? rawInput.toLowerCase()
-        : rawInput.toLowerCase().replaceAll(' ', '_').replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '');
+    final password = _passwordController.text;
 
-    if (cleanUsername.isEmpty) {
-      _showMessage('Invalid username.');
+    if (rawInput.length < 10) {
+      _showMessage('Enter a valid 10-digit mobile number.');
       return;
     }
-
-    final String email = isEmail ? rawInput.toLowerCase() : '$cleanUsername@kisanai.app';
-    final String legacyEmail = isEmail ? rawInput.toLowerCase() : '$cleanUsername@kisanai.app';
-    final password = _passwordController.text;
 
     setState(() {
       _loading = true;
     });
 
     try {
-      UserCredential credential;
-      try {
-        credential = await FirebaseAuth.instance
-            .signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-      } on FirebaseAuthException catch (authError) {
-        // If not found under current domain, try legacy domain for existing accounts
-        if ((authError.code == 'user-not-found' || authError.code == 'invalid-credential') && !isEmail) {
-          try {
-            credential = await FirebaseAuth.instance
-                .signInWithEmailAndPassword(
-              email: legacyEmail,
-              password: password,
-            );
-          } on FirebaseAuthException catch (_) {
-            // If still not found, auto-register as new buyer
-            try {
-              credential = await FirebaseAuth.instance
-                  .createUserWithEmailAndPassword(
-                email: email,
-                password: password,
-              );
-            } on FirebaseAuthException catch (createError) {
-              if (createError.code == 'invalid-email') {
-                credential = await FirebaseAuth.instance
-                    .createUserWithEmailAndPassword(
-                  email: legacyEmail,
-                  password: password,
-                );
-              } else if (createError.code == 'email-already-in-use') {
-                throw FirebaseAuthException(
-                  code: 'wrong-password',
-                  message: 'Incorrect password for buyer $rawInput.',
-                );
-              } else {
-                rethrow;
-              }
-            }
-          }
-        } else if (authError.code == 'user-not-found') {
-          // If plain email and not found, auto-register
-          credential = await FirebaseAuth.instance
-              .createUserWithEmailAndPassword(
-            email: email,
-            password: password,
-          );
-        } else {
-          rethrow;
-        }
-      }
+      final result = await KisanApiService.instance.loginWithPasswordOrRecoverFirebase(
+        phone: rawInput,
+        password: password,
+        role: 'buyer',
+      );
 
-      final user = credential.user;
-      if (user == null) {
-        throw Exception('Unable to authenticate buyer account.');
-      }
-
-      // Now authenticated: safely load or initialize profile document in Firestore
-      final userDocRef =
-          FirebaseFirestore.instance.collection('users').doc(user.uid);
-      final docSnapshot = await userDocRef.get();
-
-      if (!docSnapshot.exists) {
-        await userDocRef.set({
-          'uid': user.uid,
-          'name': rawInput,
-          'username': cleanUsername,
-          'email': email,
-          'role': 'buyer',
-          'shopName': '$rawInput Store',
-          'phone': '',
-          'deliveryAddress': '',
-          'location': '',
-          'profileAvatar': 'buyer_1',
-          'createdAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
-      } else {
-        final data = docSnapshot.data() ?? {};
-        final role = data['role']?.toString().toLowerCase();
-
-        if (role != null && role.isNotEmpty && role != 'buyer') {
-          await FirebaseAuth.instance.signOut();
-          throw Exception(
-              'This account is registered as "$role". Please login via the $role screen.');
-        } else if (role == null || role.isEmpty) {
-          await userDocRef.set({
-            'role': 'buyer',
-            'name': data['name'] ?? rawInput,
-            'username': cleanUsername,
-          }, SetOptions(merge: true));
-        }
+      if (!mounted) return;
+      if (result['offline'] == true) {
+        _showInfo('Cloud server offline — exploring with your saved account in sample mode.');
+      } else if (result['migrated'] == true) {
+        _showInfo('Existing account synced to KisanAI cloud server.');
       }
 
       if (!mounted) return;
-
-      Navigator.pushAndRemoveUntil(
+      await VerificationStatusScreen.navigateAfterAuth(
         context,
-        MaterialPageRoute(
-          builder: (context) => const MainScreen(),
-        ),
-        (route) => false,
+        fallbackRole: 'buyer',
       );
-    } on FirebaseAuthException catch (e) {
-      String message = 'Login failed.';
-
-      if (e.code == 'invalid-email') {
-        message = 'Invalid username.';
-      } else if (e.code == 'invalid-credential' ||
-          e.code == 'wrong-password' ||
-          e.code == 'user-not-found') {
-        message = 'Invalid username or password.';
-      } else if (e.code == 'weak-password') {
-        message = 'Password must be at least 6 characters.';
-      } else if (e.code == 'too-many-requests') {
-        message = 'Too many attempts. Try again later.';
-      } else if (e.code == 'network-request-failed') {
-        message = 'Check your internet connection.';
-      } else if (e.message != null && e.message!.isNotEmpty) {
-        message = e.message!;
-      }
-
-      _showMessage(message);
+    } on KisanApiException catch (e) {
+      _showMessage(e.message);
     } catch (e) {
       _showMessage(
-        e.toString().replaceFirst(
-          'Exception: ',
-          '',
-        ),
+        e.toString().replaceFirst('Exception: ', ''),
       );
     } finally {
       if (mounted) {
@@ -199,6 +85,54 @@ class _BuyerLoginScreenState
         });
       }
     }
+  }
+
+  Future<void> _quickDemoBuyerLogin() async {
+    setState(() => _loading = true);
+    try {
+      final result = await KisanApiService.instance.exploreWithoutLogin(
+        role: 'buyer',
+        phone: '9876543211',
+        name: 'Demo Retail Buyer',
+      );
+      if (!mounted) return;
+      if (result['offline'] == true) {
+        _showInfo('Exploring Buyer Marketplace in sample preview (cloud server offline).');
+      }
+      if (!mounted) return;
+      await VerificationStatusScreen.navigateAfterAuth(
+        context,
+        fallbackRole: 'buyer',
+      );
+    } on KisanApiException catch (e) {
+      _showMessage(e.message);
+    } catch (_) {
+      await KisanApiService.instance.startOfflineExploreSession(
+        role: 'buyer',
+        phone: '9876543211',
+        name: 'Demo Retail Buyer',
+      );
+      if (!mounted) return;
+      if (!mounted) return;
+      await VerificationStatusScreen.navigateAfterAuth(
+        context,
+        fallbackRole: 'buyer',
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _showInfo(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.green.shade700,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   void _showMessage(String message) {
@@ -236,17 +170,29 @@ class _BuyerLoginScreenState
                   CrossAxisAlignment.start,
 
               children: [
-                IconButton(
-                  onPressed: _loading
-                      ? null
-                      : () =>
-                          Navigator.pop(
-                            context,
-                          ),
-                  icon: const Icon(
-                    Icons.arrow_back_rounded,
-                    color: Colors.white,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    IconButton(
+                      onPressed: _loading
+                          ? null
+                          : () => Navigator.pop(context),
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: Colors.white,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Cloud Server URL',
+                      onPressed: _loading
+                          ? null
+                          : () => showKisanServerConfigDialog(context),
+                      icon: const Icon(
+                        Icons.cloud_queue_rounded,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
                 ),
 
                 const SizedBox(height: 30),
@@ -304,7 +250,7 @@ class _BuyerLoginScreenState
                 const SizedBox(height: 38),
 
                 const Text(
-                  'Username',
+                  'Mobile Number',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 13,
@@ -319,23 +265,24 @@ class _BuyerLoginScreenState
                   controller:
                       _usernameController,
                   enabled: !_loading,
+                  keyboardType: TextInputType.phone,
                   style:
                       const TextStyle(
                     color: Colors.white,
                   ),
                   validator: (value) {
-                    if (value == null ||
-                        value.trim().isEmpty) {
-                      return 'Enter username or email';
+                    final v = value?.trim() ?? '';
+                    if (v.length < 10) {
+                      return 'Enter 10-digit mobile number';
                     }
 
                     return null;
                   },
                   decoration:
                       _inputDecoration(
-                    'e.g. buyer_kovai or name@email.com',
+                    '10-digit mobile (e.g. 9876543211)',
                     Icons
-                        .person_outline_rounded,
+                        .phone_outlined,
                   ),
                 ),
 
@@ -501,15 +448,7 @@ class _BuyerLoginScreenState
                 const SizedBox(height: 12),
 
                 TextButton.icon(
-                  onPressed: () {
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const MainScreen(),
-                      ),
-                      (route) => false,
-                    );
-                  },
+                  onPressed: _loading ? null : _quickDemoBuyerLogin,
                   icon: const Icon(
                     Icons.play_circle_outline_rounded,
                     color: orange,

@@ -1,12 +1,10 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart';
 
 import '../models/weather_model.dart';
+import '../services/kisan_api_service.dart';
 import '../services/location_service.dart';
 import '../services/weather_service.dart';
-import '../services/data_seed_service.dart';
 
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -22,6 +20,7 @@ import 'farmer_analytics_screen.dart';
 import '../services/offline_sync_service.dart';
 import '../widgets/language_switch_button.dart';
 import '../services/language_service.dart';
+import 'verification_status_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -49,12 +48,12 @@ class _HomeScreenState extends State<HomeScreen> {
   // FARMER
   // ============================================================
 
-  String farmerName = FirebaseAuth.instance.currentUser?.displayName?.trim().isNotEmpty == true
-      ? FirebaseAuth.instance.currentUser!.displayName!.trim()
+  String farmerName = KisanApiService.instance.currentUserName.isNotEmpty
+      ? KisanApiService.instance.currentUserName
       : 'Farmer';
 
   String get farmerId {
-    return FirebaseAuth.instance.currentUser?.uid ?? '';
+    return KisanApiService.instance.currentUserId;
   }
 
   // ============================================================
@@ -102,92 +101,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> loadUser() async {
     try {
-      final user = FirebaseAuth.instance.currentUser;
+      final user = await KisanApiService.instance.refreshCurrentUser() ??
+          KisanApiService.instance.currentUser;
+      if (user == null) return;
 
-      if (user == null || user.uid.isEmpty) {
-        debugPrint('USER LOAD: Firebase user is null');
-        return;
-      }
-
-      final uid = user.uid;
-      String resolvedName = user.displayName?.trim() ?? '';
-
-      // 1. Try farmers collection first (where registration writes)
-      try {
-        final farmerSnapshot = await FirebaseFirestore.instance
-            .collection('farmers')
-            .doc(uid)
-            .get();
-
-        if (farmerSnapshot.exists && farmerSnapshot.data() != null) {
-          final fData = farmerSnapshot.data()!;
-          final fName = (fData['name'] ?? fData['farmerName'] ?? '').toString().trim();
-          if (fName.isNotEmpty) {
-            resolvedName = fName;
-            debugPrint('USER LOAD: Found name in farmers collection -> $resolvedName');
-          }
-        }
-      } catch (e) {
-        debugPrint('FARMER COLLECTION LOAD ERROR: $e');
-      }
-
-      // 2. Try users collection second
-      try {
-        final userSnapshot = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .get();
-
-        if (userSnapshot.exists && userSnapshot.data() != null) {
-          final uData = userSnapshot.data()!;
-          final uName = (uData['name'] ?? uData['farmerName'] ?? '').toString().trim();
-          if (uName.isNotEmpty && (resolvedName.isEmpty || resolvedName == 'Farmer')) {
-            resolvedName = uName;
-            debugPrint('USER LOAD: Found name in users collection -> $resolvedName');
-          }
-        }
-      } catch (e) {
-        debugPrint('USER COLLECTION LOAD ERROR: $e');
-      }
-
-      // 3. Fallback to phone / email if name is still empty
-      if (resolvedName.isEmpty || resolvedName == 'Farmer') {
-        final phone = user.phoneNumber?.trim() ?? '';
-        final email = user.email?.trim() ?? '';
-        if (phone.isNotEmpty) {
-          resolvedName = phone;
-        } else if (email.isNotEmpty && email.contains('@kisanai.app')) {
-          resolvedName = email.split('@').first;
-        } else if (email.isNotEmpty && email.contains('@')) {
-          resolvedName = email.split('@').first;
-        } else {
-          resolvedName = 'Farmer';
-        }
-      }
-
-      // 4. Ensure starter orders, products, and auctions exist & profile is synced
-      try {
-        final phone = user.phoneNumber?.trim() ?? '';
-        await DataSeedService.ensureFarmerDataSeeded(
-          farmerUid: uid,
-          farmerName: resolvedName,
-          phone: phone,
-        );
-
-        if (user.displayName != resolvedName) {
-          await user.updateDisplayName(resolvedName);
-        }
-      } catch (e) {
-        debugPrint('SEED / PROFILE SYNC ERROR: $e');
-      }
-
+      final resolvedName = (user['name'] ?? 'Farmer').toString().trim();
       if (!mounted) return;
-
       setState(() {
-        farmerName = resolvedName;
+        farmerName = resolvedName.isNotEmpty ? resolvedName : 'Farmer';
       });
-
-      debugPrint('USER LOAD COMPLETED: final farmerName = $farmerName');
     } catch (e) {
       debugPrint('USER LOAD ERROR: $e');
     }
@@ -272,30 +194,30 @@ class _HomeScreenState extends State<HomeScreen> {
   // ORDERS STREAM
   // ============================================================
 
-  Stream<QuerySnapshot<Map<String, dynamic>>>
-      get ordersStream {
-    return FirebaseFirestore.instance
-        .collection('orders')
-        .snapshots();
+  Stream<List<Map<String, dynamic>>> get ordersStream {
+    return KisanApiService.instance.streamNormalizedOrders(
+      farmerId: farmerId,
+      includeOpenDemands: true,
+    );
   }
 
   // ============================================================
   // NOTIFICATIONS STREAM
   // ============================================================
 
-  Stream<QuerySnapshot<Map<String, dynamic>>>
-      get notificationStream {
-    if (farmerId.isEmpty) {
-      return const Stream.empty();
+  Stream<List<Map<String, dynamic>>> get notificationStream async* {
+    while (true) {
+      if (farmerId.isEmpty) {
+        yield [];
+      } else {
+        try {
+          yield await KisanApiService.instance.listNotifications();
+        } catch (_) {
+          yield [];
+        }
+      }
+      await Future.delayed(const Duration(seconds: 8));
     }
-
-    return FirebaseFirestore.instance
-        .collection('notifications')
-        .where(
-          'recipientId',
-          isEqualTo: farmerId,
-        )
-        .snapshots();
   }
 
   // ============================================================
@@ -479,8 +401,8 @@ class _HomeScreenState extends State<HomeScreen> {
         data['orderDate'] ??
         data['timestamp'];
 
-    if (value is Timestamp) {
-      return value.toDate();
+    if (value is String) {
+      return DateTime.tryParse(value) ?? DateTime(2000);
     }
 
     if (value is DateTime) {
@@ -519,6 +441,13 @@ class _HomeScreenState extends State<HomeScreen> {
             slivers: [
               SliverToBoxAdapter(
                 child: buildHeader(),
+              ),
+
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  child: PendingVerificationBanner(),
+                ),
               ),
 
               SliverToBoxAdapter(
@@ -704,24 +633,15 @@ class _HomeScreenState extends State<HomeScreen> {
           // NOTIFICATION
           // ======================================================
 
-          StreamBuilder<
-              QuerySnapshot<
-                  Map<String, dynamic>>>(
-            stream:
-                notificationStream,
-
-            builder:
-                (context, snapshot) {
+          StreamBuilder<List<Map<String, dynamic>>>(
+            stream: notificationStream,
+            builder: (context, snapshot) {
               int unread = 0;
 
               if (snapshot.hasData) {
-                unread =
-                    snapshot.data!.docs.where(
-                  (doc) {
-                    return doc.data()['isRead'] !=
-                        true;
-                  },
-                ).length;
+                unread = snapshot.data!.where((doc) {
+                  return doc['is_read'] != 1 && doc['is_read'] != true && doc['isRead'] != true;
+                }).length;
               }
 
               return GestureDetector(
@@ -818,50 +738,19 @@ class _HomeScreenState extends State<HomeScreen> {
   // ============================================================
 
   Widget buildLiveProfileAvatar() {
-    final uid =
-        FirebaseAuth.instance.currentUser?.uid;
-
-    if (uid == null ||
-        uid.isEmpty) {
-      return buildFallbackAvatar();
+    final user = KisanApiService.instance.currentUser;
+    String avatar = 'farmer_1';
+    if (user != null) {
+      final profile = user['profile'] is Map
+          ? Map<String, dynamic>.from(user['profile'] as Map)
+          : <String, dynamic>{};
+      final savedAvatar = (profile['profile_avatar'] ?? user['profileAvatar'] ?? '').toString().trim();
+      if (_isValidAvatar(savedAvatar)) {
+        avatar = savedAvatar;
+      }
     }
 
-    return StreamBuilder<
-        DocumentSnapshot<
-            Map<String, dynamic>>>(
-      stream:
-          FirebaseFirestore.instance
-              .collection('users')
-              .doc(uid)
-              .snapshots(),
-
-      builder:
-          (context, snapshot) {
-        String avatar =
-            'farmer_1';
-
-        if (snapshot.hasData &&
-            snapshot.data!.exists) {
-          final data =
-              snapshot.data!.data();
-
-          if (data != null) {
-            final savedAvatar =
-                data['profileAvatar']
-                    ?.toString()
-                    .trim();
-
-            if (savedAvatar !=
-                    null &&
-                _isValidAvatar(
-                    savedAvatar)) {
-              avatar =
-                  savedAvatar;
-            }
-          }
-        }
-
-        final number =
+    final number =
             int.tryParse(
                   avatar.replaceAll(
                     'farmer_',
@@ -953,8 +842,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         );
-      },
-    );
   }
 
   // ============================================================
@@ -1378,67 +1265,17 @@ class _HomeScreenState extends State<HomeScreen> {
   // ============================================================
 
   Widget buildDrawerProfile() {
-    final uid =
-        FirebaseAuth.instance.currentUser?.uid;
+    final user = KisanApiService.instance.currentUser;
+    final profile = user?['profile'] is Map
+        ? Map<String, dynamic>.from(user!['profile'] as Map)
+        : <String, dynamic>{};
+    final name = (user?['name'] ?? farmerName).toString().trim();
+    final savedAvatar = (profile['profile_avatar'] ?? user?['profileAvatar'] ?? '').toString().trim();
+    final avatar = _isValidAvatar(savedAvatar) ? savedAvatar : 'farmer_1';
 
-    if (uid == null ||
-        uid.isEmpty) {
-      return buildDrawerProfileContent(
-        farmerName,
-        'farmer_1',
-      );
-    }
-
-    return StreamBuilder<
-        DocumentSnapshot<
-            Map<String, dynamic>>>(
-      stream:
-          FirebaseFirestore.instance
-              .collection('users')
-              .doc(uid)
-              .snapshots(),
-
-      builder:
-          (context, snapshot) {
-        String name =
-            farmerName.isNotEmpty ? farmerName : 'Farmer';
-
-        String avatar =
-            'farmer_1';
-
-        if (snapshot.hasData &&
-            snapshot.data!.exists) {
-          final data =
-              snapshot.data!.data();
-
-          if (data != null) {
-            final docName =
-                (data['name'] ?? '').toString().trim();
-            if (docName.isNotEmpty) {
-              name = docName;
-            }
-
-            final savedAvatar =
-                data['profileAvatar']
-                    ?.toString()
-                    .trim();
-
-            if (savedAvatar !=
-                    null &&
-                _isValidAvatar(
-                  savedAvatar,
-                )) {
-              avatar =
-                  savedAvatar;
-            }
-          }
-        }
-
-        return buildDrawerProfileContent(
-          name,
-          avatar,
-        );
-      },
+    return buildDrawerProfileContent(
+      name.isNotEmpty ? name : 'Farmer',
+      avatar,
     );
   }
 
@@ -1745,8 +1582,7 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.pop(context);
 
     try {
-      await FirebaseAuth.instance
-          .signOut();
+      await KisanApiService.instance.logout();
 
       if (!mounted) return;
 
@@ -1989,23 +1825,14 @@ class _HomeScreenState extends State<HomeScreen> {
   // ============================================================
 
   Widget buildWallet() {
-    return StreamBuilder<
-        QuerySnapshot<
-            Map<String, dynamic>>>(
-      stream:
-          ordersStream,
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: ordersStream,
 
-      builder:
-          (context, snapshot) {
-        double walletBalance =
-            0;
+      builder: (context, snapshot) {
+        double walletBalance = 0;
 
-        if (snapshot.hasData &&
-            farmerId.isNotEmpty) {
-          for (final doc
-              in snapshot.data!.docs) {
-            final data =
-                doc.data();
+        if (snapshot.hasData && farmerId.isNotEmpty) {
+          for (final data in snapshot.data!) {
 
             if (!orderBelongsToFarmer(
               data,
@@ -2274,22 +2101,13 @@ class _HomeScreenState extends State<HomeScreen> {
   // ============================================================
 
   Widget buildOverview() {
-    return StreamBuilder<
-        QuerySnapshot<
-            Map<String, dynamic>>>(
-      stream:
-          ordersStream,
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: ordersStream,
 
-      builder:
-          (context, snapshot) {
-        int newOrders =
-            0;
-
-        int inProgress =
-            0;
-
-        double todayEarnings =
-            0;
+      builder: (context, snapshot) {
+        int newOrders = 0;
+        int inProgress = 0;
+        double todayEarnings = 0;
 
         if (snapshot.hasError) {
           debugPrint(
@@ -2297,15 +2115,10 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }
 
-        if (snapshot.hasData &&
-            farmerId.isNotEmpty) {
-          final now =
-              DateTime.now();
+        if (snapshot.hasData && farmerId.isNotEmpty) {
+          final now = DateTime.now();
 
-          for (final doc
-              in snapshot.data!.docs) {
-            final data =
-                doc.data();
+          for (final data in snapshot.data!) {
 
             if (!orderBelongsToFarmer(
               data,
@@ -3082,14 +2895,9 @@ class _HomeScreenState extends State<HomeScreen> {
             height: 8,
           ),
 
-          StreamBuilder<
-              QuerySnapshot<
-                  Map<String, dynamic>>>(
-            stream:
-                ordersStream,
-
-            builder:
-                (context, snapshot) {
+          StreamBuilder<List<Map<String, dynamic>>>(
+            stream: ordersStream,
+            builder: (context, snapshot) {
               // =================================================
               // ERROR
               // =================================================
@@ -3162,7 +2970,7 @@ class _HomeScreenState extends State<HomeScreen> {
               // =================================================
 
               if (!snapshot.hasData ||
-                  snapshot.data!.docs.isEmpty) {
+                  snapshot.data!.isEmpty) {
                 return emptyOrders();
               }
 
@@ -3177,49 +2985,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 'HOME FARMER UID: $farmerId',
               );
 
-              debugPrint(
-                'TOTAL ORDERS: ${snapshot.data!.docs.length}',
-              );
-
-              // =================================================
-              // PROCESS ORDERS
-              // =================================================
-
-              for (final doc
-                  in snapshot.data!.docs) {
-                final data =
-                    doc.data();
-
-                final belongs =
-                    orderBelongsToFarmer(
-                  data,
-                );
-
-                debugPrint(
-                  'ORDER ${doc.id} | '
-                  'farmerId=${data['farmerId']} | '
-                  'status=${data['orderStatus']} | '
-                  'belongs=$belongs',
-                );
+              for (final data in snapshot.data!) {
+                final belongs = orderBelongsToFarmer(data);
+                final docId = (data['docId'] ?? data['id'] ?? '').toString();
 
                 if (!belongs) {
                   continue;
                 }
 
-                final farmerItems =
-                    getFarmerItems(
-                  data,
-                );
+                final farmerItems = getFarmerItems(data);
 
-                final order =
-                    <String, dynamic>{
+                final order = <String, dynamic>{
                   ...data,
-
-                  '_docId':
-                      doc.id,
-
-                  '_farmerItems':
-                      farmerItems,
+                  '_docId': docId,
+                  '_farmerItems': farmerItems,
                 };
 
                 farmerOrders.add(
@@ -3958,10 +3737,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showShareStoreSheet(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    final farmerName = user?.displayName ?? 'KisanAI Farm';
-    final storeUrl = 'https://kisanai.app/farm/${user?.uid ?? "farmer_kovai"}';
-    final shareMessage = 'Buy fresh farm produce directly from $farmerName on KisanAI! 🌾 Check out my farm listings here: $storeUrl';
+    final user = KisanApiService.instance.currentUser;
+    final farmerName = user?['name']?.toString() ?? 'KisanAI Farm';
+    final storeUrl = 'https://kisanai.app/farm/${user?['id'] ?? "farmer_kovai"}';
+    final shareMessage = 'Buy fresh farm produce directly from $farmerName on KisanAI! Check out my farm listings here: $storeUrl';
 
     showModalBottomSheet(
       context: context,

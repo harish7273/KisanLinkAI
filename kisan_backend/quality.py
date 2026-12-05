@@ -11,10 +11,11 @@ from pydantic import BaseModel
 from PIL import Image
 
 from kisan_backend.database import db_session
+from kisan_backend.config import HMAC_SECRET_KEY
 
 router = APIRouter(prefix="/api/v1", tags=["quality"])
 
-HMAC_SECRET = os.environ.get("HMAC_SECRET_KEY", "kisanai_hmac_secret_master_key_2026").encode()
+HMAC_SECRET = HMAC_SECRET_KEY.encode()
 
 def compute_dhash(image: Image.Image) -> str:
     """Computes a 64-bit difference hash (dHash) as a 16-hex-character string."""

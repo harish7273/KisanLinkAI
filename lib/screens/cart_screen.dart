@@ -1,10 +1,10 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'checkout_screen.dart';
+import '../services/cart_service.dart';
 import '../services/language_service.dart';
 
 import 'buyer_market_screen.dart';
+import 'verification_status_screen.dart';
 
 class CartScreen extends StatefulWidget {
   const CartScreen({super.key});
@@ -18,12 +18,6 @@ class _CartScreenState extends State<CartScreen> {
   static const Color green = Color(0xFF4CAF50);
   static const Color background = Color(0xFF080A08);
   static const Color card = Color(0xFF151515);
-
-  final FirebaseFirestore _firestore =
-      FirebaseFirestore.instance;
-
-  final FirebaseAuth _auth =
-      FirebaseAuth.instance;
 
   String _selectedCategory = 'All';
   String _selectedSort = 'default';
@@ -276,24 +270,6 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   // ============================================================
-  // FIRESTORE CART
-  // ============================================================
-
-  Stream<QuerySnapshot<Map<String, dynamic>>> _cartStream() {
-    final user = _auth.currentUser;
-
-    if (user == null) {
-      return const Stream.empty();
-    }
-
-    return _firestore
-        .collection('carts')
-        .doc(user.uid)
-        .collection('items')
-        .snapshots();
-  }
-
-  // ============================================================
   // HELPERS
   // ============================================================
 
@@ -333,38 +309,15 @@ class _CartScreenState extends State<CartScreen> {
     return Scaffold(
       backgroundColor: background,
       body: SafeArea(
-        child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: _cartStream(),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState ==
-                ConnectionState.waiting) {
-              return const Center(
-                child: CircularProgressIndicator(
-                  color: orange,
-                ),
-              );
-            }
-
-            if (snapshot.hasError) {
-              return Center(
-                child: Text(
-                  'Error loading cart\n${snapshot.error}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                  ),
-                ),
-              );
-            }
-
-            final docs = snapshot.data?.docs ?? [];
+        child: ValueListenableBuilder<int>(
+          valueListenable: CartService.instance.versionNotifier,
+          builder: (context, _, __) {
+            final docs = CartService.instance.asCartItemMaps();
 
             double totalWeight = 0;
             double subtotal = 0;
 
-            for (final doc in docs) {
-              final data = doc.data();
-
+            for (final data in docs) {
               final quantity =
                   _double(data['quantity']);
 
@@ -386,11 +339,10 @@ class _CartScreenState extends State<CartScreen> {
                     packaging;
 
             var displayedDocs =
-                List<QueryDocumentSnapshot<Map<String, dynamic>>>.from(docs);
+                List<Map<String, dynamic>>.from(docs);
 
             if (_selectedCategory != 'All') {
-              displayedDocs = displayedDocs.where((doc) {
-                final data = doc.data();
+              displayedDocs = displayedDocs.where((data) {
                 final cat = (data['category'] ?? '').toString().toLowerCase();
                 final name = (data['name'] ?? '').toString().toLowerCase();
                 final filterCat = _selectedCategory.toLowerCase();
@@ -425,17 +377,17 @@ class _CartScreenState extends State<CartScreen> {
 
             if (_selectedSort == 'price_asc') {
               displayedDocs.sort((a, b) =>
-                  _double(a.data()['price']).compareTo(_double(b.data()['price'])));
+                  _double(a['price']).compareTo(_double(b['price'])));
             } else if (_selectedSort == 'price_desc') {
               displayedDocs.sort((a, b) =>
-                  _double(b.data()['price']).compareTo(_double(a.data()['price'])));
+                  _double(b['price']).compareTo(_double(a['price'])));
             } else if (_selectedSort == 'qty_desc') {
-              displayedDocs.sort((a, b) => _double(b.data()['quantity'])
-                  .compareTo(_double(a.data()['quantity'])));
+              displayedDocs.sort((a, b) => _double(b['quantity'])
+                  .compareTo(_double(a['quantity'])));
             } else if (_selectedSort == 'name_asc') {
-              displayedDocs.sort((a, b) => (a.data()['name'] ?? '')
+              displayedDocs.sort((a, b) => (a['name'] ?? '')
                   .toString()
-                  .compareTo((b.data()['name'] ?? '').toString()));
+                  .compareTo((b['name'] ?? '').toString()));
             }
 
             return Column(
@@ -937,11 +889,9 @@ class _CartScreenState extends State<CartScreen> {
   // ============================================================
 
   Widget _buildCartItem(
-    QueryDocumentSnapshot<
-            Map<String, dynamic>>
-        doc,
+    Map<String, dynamic> data,
   ) {
-    final data = doc.data();
+    final docId = data['productId']?.toString() ?? '';
 
     final name =
         data['name']?.toString() ??
@@ -1058,7 +1008,7 @@ class _CartScreenState extends State<CartScreen> {
                     GestureDetector(
                       onTap: () =>
                           _removeItem(
-                        doc.id,
+                        docId,
                       ),
                       child:
                           const Icon(
@@ -1291,10 +1241,10 @@ class _CartScreenState extends State<CartScreen> {
                         children: [
                           GestureDetector(
                             onTap: () =>
-                                _updateQuantity(
-                              doc.id,
-                              quantity - 1,
-                            ),
+                              _updateQuantity(
+                            docId,
+                            quantity - 1,
+                          ),
                             child:
                                 const SizedBox(
                               width: 28,
@@ -1324,10 +1274,10 @@ class _CartScreenState extends State<CartScreen> {
 
                           GestureDetector(
                             onTap: () =>
-                                _updateQuantity(
-                              doc.id,
-                              quantity + 1,
-                            ),
+                              _updateQuantity(
+                            docId,
+                            quantity + 1,
+                          ),
                             child:
                                 const SizedBox(
                               width: 28,
@@ -1750,13 +1700,16 @@ class _CartScreenState extends State<CartScreen> {
             child:
                 ElevatedButton(
               onPressed: () {
-  Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (_) => const CheckoutScreen(),
-    ),
-  );
-},
+                if (!VerificationStatusScreen.guardVerifiedAction(context)) {
+                  return;
+                }
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const CheckoutScreen(),
+                  ),
+                );
+              },
               style:
                   ElevatedButton.styleFrom(
                 backgroundColor:
@@ -1918,31 +1871,18 @@ class _CartScreenState extends State<CartScreen> {
     String id,
     double quantity,
   ) async {
-    final user =
-        _auth.currentUser;
-
-    if (user == null) return;
-
     if (quantity <= 0) {
       await _removeItem(id);
       return;
     }
 
-    try {
-      await _firestore
-          .collection('carts')
-          .doc(user.uid)
-          .collection('items')
-          .doc(id)
-          .update({
-        'quantity': quantity,
-        'updatedAt':
-            FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      _showSnack(
-        'Unable to update quantity.',
-      );
+    final item = CartService.instance.items.where((e) => e.product.id == id).firstOrNull;
+    if (item != null) {
+      if (quantity > item.quantity) {
+        CartService.instance.increaseByProductId(id);
+      } else {
+        CartService.instance.decreaseByProductId(id);
+      }
     }
   }
 
@@ -1953,27 +1893,8 @@ class _CartScreenState extends State<CartScreen> {
   Future<void> _removeItem(
     String id,
   ) async {
-    final user =
-        _auth.currentUser;
-
-    if (user == null) return;
-
-    try {
-      await _firestore
-          .collection('carts')
-          .doc(user.uid)
-          .collection('items')
-          .doc(id)
-          .delete();
-
-      _showSnack(
-        'Item removed.',
-      );
-    } catch (e) {
-      _showSnack(
-        'Unable to remove item.',
-      );
-    }
+    CartService.instance.removeByProductId(id);
+    _showSnack('Item removed.');
   }
 
   // ============================================================
@@ -2038,39 +1959,8 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   Future<void> _clearCart() async {
-    final user =
-        _auth.currentUser;
-
-    if (user == null) return;
-
-    try {
-      final snapshot =
-          await _firestore
-              .collection('carts')
-              .doc(user.uid)
-              .collection('items')
-              .get();
-
-      final batch =
-          _firestore.batch();
-
-      for (final doc
-          in snapshot.docs) {
-        batch.delete(
-          doc.reference,
-        );
-      }
-
-      await batch.commit();
-
-      _showSnack(
-        'Cart cleared.',
-      );
-    } catch (e) {
-      _showSnack(
-        'Unable to clear cart.',
-      );
-    }
+    CartService.instance.clear();
+    _showSnack('Cart cleared.');
   }
 
   // ============================================================

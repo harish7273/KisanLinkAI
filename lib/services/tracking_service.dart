@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'kisan_api_service.dart';
 import 'location_directory_service.dart';
 
 class TrackingService {
@@ -108,27 +109,14 @@ class TrackingService {
     );
 
     try {
-      await _firestore.collection('delivery_locations').doc(deliveryPartnerId).set(
-        {
-          'deliveryPartnerId': deliveryPartnerId,
-          'latitude': safeCoords.latitude,
-          'longitude': safeCoords.longitude,
-          'heading': position.heading,
-          'speed': position.speed,
-          'accuracy': position.accuracy,
-          'activeOrderId': activeOrderId ?? '',
-          'isOnline': true,
-          'updatedAt': FieldValue.serverTimestamp(),
-        },
-        SetOptions(merge: true),
-      );
-
-      // Also mirror to users/{deliveryPartnerId} for discovery
-      await _firestore.collection('users').doc(deliveryPartnerId).update({
-        'currentLat': safeCoords.latitude,
-        'currentLng': safeCoords.longitude,
-        'lastLocationUpdate': FieldValue.serverTimestamp(),
-      });
+      if (activeOrderId != null && activeOrderId.isNotEmpty) {
+        await KisanApiService.instance.sendTelematics(
+          'del_$activeOrderId',
+          safeCoords.latitude,
+          safeCoords.longitude,
+          speed: position.speed > 0 ? position.speed * 3.6 : 35.0,
+        );
+      }
     } catch (e) {
       debugPrint('BROADCAST LOCATION ERROR: $e');
     }

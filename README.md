@@ -35,7 +35,7 @@ Traditional agricultural supply chains in India force smallholder farmers to los
 
 ## 2. The 3-Sided Ecosystem
 
-KisanAI seamlessly coordinates three distinct mobile interfaces in real time through Cloud Firestore:
+KisanAI seamlessly coordinates three distinct mobile interfaces in real time through the unified FastAPI backend and shared database:
 
 | Stakeholder | Role in Ecosystem | Key Capabilities |
 | :--- | :--- | :--- |
@@ -53,7 +53,7 @@ flowchart TD
         B1[Buyer Defines Crop, Volume e.g. 500kg & Price] --> B2{Fulfillment Method}
         B2 -->|Branch A| B3[Direct Farm Pickup - ₹0 Fee]
         B2 -->|Branch B| B4[KisanAI Delivery Partner - Reefer/Bolero]
-        B3 & B4 --> B5[Broadcast to Firestore]
+        B3 & B4 --> B5[Broadcast to Unified API]
     end
 
     subgraph Step2 ["Step 2: Farmer Evaluates & Accepts"]
@@ -183,55 +183,42 @@ Carrying ₹14,000 to ₹1,00,000 in paper currency on highway routes creates th
 
 ## 9. Tech Stack & Architecture
 
-* **Frontend:** [Flutter](https://flutter.dev) (v3.x), Dart
-* **Backend & Database:** [Google Firebase](https://firebase.google.com) (Cloud Firestore, Firebase Authentication, Cloud Functions)
+* **Mobile App:** [Flutter](https://flutter.dev) (v3.x), Dart (lib/) — Role-separated Farmer, Buyer, and 4-step Delivery Partner registrations (12 configurable vehicle types + Other custom spec), VerificationStatusScreen w/ correction resubmission, EN/TA/HI support.
+* **Admin Operations Website:** Zero-build SaaS SPA (dmin-web/) with Chart.js real-data visualizations, Verification Centre (7 lifecycle tabs, multi-filter queue, watermarked doc review drawer), strict RBAC + Production Lock, full EN/TA/HI support, Light/Dark themes, and guarded Demo Reset modal.
+* **Unified Backend & Database:** FastAPI (kisan_backend/) + SQLite/PostgreSQL with SHA-256 hash-chained audit logs, role-gated KYC workflow (DRAFT -> OTP_PENDING -> PHONE_VERIFIED -> PENDING_VERIFICATION -> UNDER_REVIEW -> CORRECTION_REQUIRED / APPROVED / REJECTED / SUSPENDED), and demo/real isolation.
 * **Maps & GIS:** [flutter_map](https://pub.dev/packages/flutter_map) (OpenStreetMap), [latlong2](https://pub.dev/packages/latlong2), [geolocator](https://pub.dev/packages/geolocator)
-* **State Management:** Provider & Reactive StreamBuilders
-* **Fintech & Payouts:** Digital Escrow ledger, UPI integration, QR generation
-* **Multilingual:** Custom zero-overhead memoized translation engine (`LanguageService`) supporting English, Tamil, and Hindi.
+* **Multilingual:** Complete trilingual translation engine (LanguageService + dmin-web/js/i18n.js) verified across English, Tamil, and Hindi.
+
+See [KISANAI_IMPLEMENTATION_PROGRESS.md](KISANAI_IMPLEMENTATION_PROGRESS.md) for the complete staff role/permission matrix, verification workflow diagram, API changelog, multilingual audit, demo reset verification, and release test summary.
 
 ---
 
 ## 10. Getting Started
 
-### Prerequisites
-* Flutter SDK (`>= 3.3.0`)
-* Dart SDK (`>= 3.3.0`)
-* Android Studio / VS Code with Flutter extensions
-* A configured Firebase project (`google-services.json` in `android/app/`)
+### 1. Unified Backend
+`ash
+cp .env.example .env
+pip install -r requirements-api.txt
+python -m kisan_backend.seed  # sample mode only
+python -m uvicorn kisan_backend.main:app --host 0.0.0.0 --port 8000
+`
 
-### Installation & Run
+### 2. Admin Operations Website
+`ash
+cd admin-web
+python server.py 8080
+`
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/your-username/KisanAI.git
-   cd KisanAI/APP
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   flutter pub get
-   ```
-
-3. **Verify code integrity:**
-   ```bash
-   dart analyze lib
-   ```
-
-4. **Run automated unit tests:**
-   ```bash
-   flutter test test/location_and_workflow_test.dart
-   ```
-
-5. **Launch the application:**
-   ```bash
-   flutter run
-   ```
+### 3. Mobile Application
+`ash
+flutter pub get
+flutter analyze --no-fatal-warnings --no-fatal-infos lib test
+flutter test --no-pub
+flutter build apk --release --target-platform android-arm64
+`
 
 ---
 
 ## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-#   K i s a n L i n k A I  
- 

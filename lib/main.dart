@@ -5,6 +5,7 @@ import 'package:firebase_app_check/firebase_app_check.dart';
 import 'firebase_options.dart';
 import 'services/notification_service.dart';
 import 'services/language_service.dart';
+import 'services/kisan_api_service.dart';
 
 // ============================================================
 // SCREENS
@@ -40,7 +41,9 @@ import 'screens/buyer_home_screen.dart';
 // ============================================================
 
 import 'screens/delivery/delivery_login_screen.dart';
+import 'screens/delivery/delivery_register_screen.dart';
 import 'screens/delivery/delivery_home_screen.dart';
+import 'screens/verification_status_screen.dart';
 
 // ============================================================
 // OTHER
@@ -62,30 +65,22 @@ import 'package:flutter/foundation.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // ==========================================================
-  // FIREBASE INITIALIZATION
-  // ==========================================================
-
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-
-  // ==========================================================
-  // APP CHECK (DISABLED IN DEBUG TO AVOID ERRORS)
-  // ==========================================================
-
-  if (!kDebugMode) {
-    await FirebaseAppCheck.instance.activate(
-      androidProvider: AndroidProvider.playIntegrity,
+  // Optional Firebase initialization (non-fatal if offline or not needed)
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
     );
+    if (!kDebugMode) {
+      await FirebaseAppCheck.instance.activate();
+    }
+    await NotificationService.initialize();
+  } catch (e) {
+    debugPrint('[Main] Firebase optional init skipped: $e');
   }
 
-  // ==========================================================
-  // NOTIFICATIONS INITIALIZATION
-  // ==========================================================
-
-  await NotificationService.initialize();
+  // Authoritative KisanAI Shared Backend & Language Service initialization
   await LanguageService.instance.initialize();
+  await KisanApiService.instance.initialize();
 
   runApp(
     const FarmDirectApp(),
@@ -255,8 +250,16 @@ class FarmDirectApp extends StatelessWidget {
           return const DeliveryLoginScreen();
         },
 
+        '/delivery-register': (context) {
+          return const DeliveryRegisterScreen();
+        },
+
         '/delivery-home': (context) {
           return const DeliveryHomeScreen();
+        },
+
+        '/verification-status': (context) {
+          return const VerificationStatusScreen();
         },
 
         // ======================================================

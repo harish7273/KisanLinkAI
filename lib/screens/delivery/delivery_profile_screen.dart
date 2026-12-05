@@ -1,8 +1,8 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/delivery_partner_model.dart';
+import '../../services/kisan_api_service.dart';
 import '../role_screen.dart';
 
 class DeliveryProfileScreen extends StatelessWidget {
@@ -183,7 +183,12 @@ class DeliveryProfileScreen extends StatelessWidget {
                     const Divider(color: Colors.white10, height: 20),
                     _infoRow(Icons.confirmation_number_rounded, 'Vehicle Number', partner.vehicleNumber),
                     const Divider(color: Colors.white10, height: 20),
-                    _infoRow(Icons.badge_rounded, 'Verification', partner.verificationStatus.toUpperCase(), isSuccess: true),
+                    _infoRow(
+                      Icons.badge_rounded,
+                      'Verification',
+                      partner.verificationStatus.toUpperCase(),
+                      isSuccess: partner.verificationStatus.toUpperCase() == 'APPROVED',
+                    ),
                   ],
                 ),
               ),
@@ -195,7 +200,7 @@ class DeliveryProfileScreen extends StatelessWidget {
                 height: 50,
                 child: OutlinedButton.icon(
                   onPressed: () async {
-                    await FirebaseAuth.instance.signOut();
+                    await KisanApiService.instance.logout();
                     if (!context.mounted) return;
                     Navigator.pushAndRemoveUntil(
                       context,

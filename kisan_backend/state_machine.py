@@ -84,9 +84,11 @@ def transition_order(
         # Validation by state
         if target_status == STATE_ACCEPTED:
             # Check farmer KYC verification on server
-            cursor.execute("SELECT kyc_status, is_verified FROM users WHERE id = ?;", (actor_id,))
+            cursor.execute("SELECT kyc_status, is_verified, is_active FROM users WHERE id = ?;", (actor_id,))
             user = cursor.fetchone()
-            if not user or user["kyc_status"] != "APPROVED":
+            if not user or user["is_active"] == 0 or user["kyc_status"] == "SUSPENDED":
+                return False, "HTTP 403 ACCOUNT_SUSPENDED: Account is suspended.", {}
+            if user["kyc_status"] != "APPROVED":
                 return False, "HTTP 403 VERIFICATION_REQUIRED: Only verified farmers can accept demands.", {}
             
             # Bind farmer to order

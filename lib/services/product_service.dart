@@ -1,458 +1,128 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/product_model.dart';
+import 'kisan_api_service.dart';
 
 class ProductService {
-  final FirebaseFirestore _firestore =
-      FirebaseFirestore.instance;
+  final KisanApiService _api = KisanApiService.instance;
+  static final StreamController<void> _refreshSignal = StreamController<void>.broadcast();
 
-  final FirebaseAuth _auth =
-      FirebaseAuth.instance;
+  static void notifyChanged() {
+    if (!_refreshSignal.isClosed) _refreshSignal.add(null);
+  }
 
-  final CollectionReference products =
-      FirebaseFirestore.instance.collection("products");
+  ProductModel _fromBackend(Map<String, dynamic> row) {
+    final name = row['crop_name']?.toString() ?? row['variety']?.toString() ?? 'Crop';
+    final assetImg = _resolveCropAsset(name);
+    return ProductModel(
+      id: row['id']?.toString() ?? '',
+      farmerId: row['farmer_id']?.toString() ?? '',
+      farmerName: row['farmer_name']?.toString() ?? 'Verified Farmer',
+      name: row['variety'] != null && row['variety'].toString().isNotEmpty
+          ? '$name (${row['variety']})'
+          : name,
+      category: row['crop_category']?.toString() ?? 'Vegetables',
+      price: (row['price'] as num?)?.toDouble() ?? 0.0,
+      quantity: ((row['quantity'] as num?)?.toDouble() ?? 0.0).round(),
+      unit: row['unit']?.toString() ?? 'kg',
+      location: row['location_name']?.toString() ?? row['district']?.toString() ?? 'Tamil Nadu',
+      image: row['image_url']?.toString().isNotEmpty == true ? row['image_url'].toString() : assetImg,
+      description: row['description']?.toString() ?? 'Direct verified farm harvest',
+      available: row['is_available'] == 1 || row['status'] == 'AVAILABLE',
+      createdAt: DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime.now(),
+      marketPrice: (row['base_mandi_price'] as num?)?.toDouble(),
+      suggestedPrice: (row['direct_price'] as num?)?.toDouble(),
+      farmerPhone: row['farmer_phone']?.toString(),
+      qualityGrade: row['quality_grade']?.toString() ?? 'Grade A',
+      certificateId: row['certificate_id']?.toString() ?? row['lot_id']?.toString(),
+      organic: true,
+      quality: row['quality_grade']?.toString() ?? 'Grade A',
+    );
+  }
 
-  // ============================================================
-  // ADD PRODUCT
-  // ============================================================
+  String _resolveCropAsset(String cropName) {
+    final lower = cropName.toLowerCase();
+    if (lower.contains('tomato')) return 'assets/crops/tomato.png';
+    if (lower.contains('onion')) return 'assets/crops/onion.png';
+    if (lower.contains('potato')) return 'assets/crops/potato.png';
+    if (lower.contains('banana')) return 'assets/crops/banana.png';
+    return 'assets/crops/tomato.png';
+  }
 
   Future<void> addProduct(ProductModel product) async {
-    final User? user = _auth.currentUser;
-
-    if (user == null) {
-      throw Exception(
-        "No farmer is currently logged in.",
-      );
+    if (_api.currentUserId.isEmpty) {
+      throw Exception('Please login as a farmer first.');
     }
-
-    // Always use the currently authenticated Firebase UID.
-    final String farmerId = user.uid;
-
-    debugPrint(
-      "========================================",
+    await _api.createListing(
+      cropId: product.name.split(' (').first.trim(),
+      quantity: product.quantity.toDouble(),
+      price: product.price,
+      unit: product.unit.isEmpty ? 'kg' : product.unit,
+      locationId: 'loc_udumalpet',
+      qualityGrade: product.qualityGrade ?? 'Grade A',
+      description: product.description,
+      certificateId: product.certificateId,
     );
-    debugPrint(
-      "🌾 PRODUCT SERVICE - ADD PRODUCT",
-    );
-    debugPrint(
-      "Firebase Auth UID: $farmerId",
-    );
-    debugPrint(
-      "Product farmerId received: ${product.farmerId}",
-    );
-    debugPrint(
-      "Product name: ${product.name}",
-    );
-    debugPrint(
-      "========================================",
-    );
-
-    // Create a new Firestore document.
-    final DocumentReference doc =
-        products.doc();
-
-    // Keep ALL fields from ProductModel.
-    final Map<String, dynamic> data =
-        Map<String, dynamic>.from(
-      product.toMap(),
-    );
-
-    // ==========================================================
-    // FORCE CORRECT FARMER INFORMATION
-    // ==========================================================
-
-    data["id"] = doc.id;
-
-    data["farmerId"] = farmerId;
-
-    data["farmerName"] =
-        product.farmerName.isNotEmpty
-            ? product.farmerName
-            : (user.displayName ?? "Farmer");
-
-    // ==========================================================
-    // CREATED AT
-    // ==========================================================
-
-    data["createdAt"] =
-        data["createdAt"] ??
-        Timestamp.now();
-
-    // ==========================================================
-    // DEBUG
-    // ==========================================================
-
-    debugPrint(
-      "📦 FINAL FIRESTORE FARMER ID: "
-      "${data["farmerId"]}",
-    );
-
-    debugPrint(
-      "📦 FIRESTORE PRODUCT ID: "
-      "${doc.id}",
-    );
-
-    // Safety check.
-    if (data["farmerId"] != user.uid) {
-      throw Exception(
-        "Farmer UID mismatch before Firestore save.",
-      );
-    }
-
-    // ==========================================================
-    // SAVE TO FIRESTORE
-    // ==========================================================
-
-    await doc.set(data);
-
-    debugPrint(
-      "✅ PRODUCT SAVED SUCCESSFULLY",
-    );
-
-    debugPrint(
-      "Product ID: ${doc.id}",
-    );
-
-    debugPrint(
-      "Farmer ID: ${data["farmerId"]}",
-    );
-
-    debugPrint(
-      "========================================",
-    );
+    notifyChanged();
   }
 
-  // ============================================================
-  // GET ALL PRODUCTS
-  // ============================================================
-
-  Stream<List<ProductModel>> getProducts() {
-    return products
-        .snapshots()
-        .map(
-          (snapshot) {
-            final list = snapshot.docs.map(
-              (doc) {
-                final data =
-                    doc.data()
-                        as Map<String, dynamic>;
-
-                data["id"] = doc.id;
-
-                return ProductModel.fromMap(
-                  data,
-                );
-              },
-            ).toList();
-            list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-            return list;
-          },
-        );
+  Future<void> updateListing(String listingId, Map<String, dynamic> fields) async {
+    await _api.updateListing(listingId, fields);
+    notifyChanged();
   }
 
-  // ============================================================
-  // GET FARMER PRODUCTS
-  // ============================================================
-
-  Stream<List<ProductModel>> getFarmerProducts(
-    String farmerId,
-  ) {
-    return products
-        .where(
-          "farmerId",
-          isEqualTo: farmerId,
-        )
-        .snapshots()
-        .map(
-          (snapshot) {
-            final list = snapshot.docs.map(
-              (doc) {
-                final data =
-                    doc.data()
-                        as Map<String, dynamic>;
-
-                data["id"] = doc.id;
-
-                return ProductModel.fromMap(
-                  data,
-                );
-              },
-            ).toList();
-            list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-            return list;
-          },
-        );
+  Future<void> deleteProduct(String productId) async {
+    await _api.deleteListing(productId);
+    notifyChanged();
   }
 
-  // ============================================================
-  // GET CURRENT FARMER PRODUCTS
-  // ============================================================
-
-  Stream<List<ProductModel>>
-      getCurrentFarmerProducts() {
-    final User? user =
-        _auth.currentUser;
-
-    if (user == null) {
-      return Stream.value(
-        <ProductModel>[],
-      );
-    }
-
-    debugPrint(
-      "🌾 Loading products for farmer: "
-      "${user.uid}",
-    );
-
-    return getFarmerProducts(
-      user.uid,
-    );
+  Future<void> toggleAvailability(String productId, bool available) async {
+    await _api.updateListing(productId, {'status': available ? 'AVAILABLE' : 'PAUSED'});
+    notifyChanged();
   }
 
-  // ============================================================
-  // GET SINGLE PRODUCT
-  // ============================================================
-
-  Future<ProductModel?> getProduct(
-    String productId,
-  ) async {
-    final DocumentSnapshot snapshot =
-        await products.doc(productId).get();
-
-    if (!snapshot.exists) {
-      return null;
-    }
-
-    final data =
-        snapshot.data()
-            as Map<String, dynamic>;
-
-    data["id"] = snapshot.id;
-
-    return ProductModel.fromMap(
-      data,
-    );
+  Future<void> updateAvailability(String productId, bool available) async {
+    await toggleAvailability(productId, available);
   }
 
-  // ============================================================
-  // UPDATE PRODUCT
-  // ============================================================
-
-  Future<void> updateProduct(
-    ProductModel product,
-  ) async {
-    final User? user =
-        _auth.currentUser;
-
-    if (user == null) {
-      throw Exception(
-        "No farmer is currently logged in.",
-      );
+  Stream<List<ProductModel>> getProducts() async* {
+    yield await fetchAllProducts();
+    await for (final _ in Stream.periodic(const Duration(seconds: 6)).asyncMap((_) => 1)) {
+      try {
+        yield await fetchAllProducts();
+      } catch (e) {
+        debugPrint('[ProductService] Poll error: $e');
+      }
     }
-
-    final DocumentReference doc =
-        products.doc(product.id);
-
-    final DocumentSnapshot snapshot =
-        await doc.get();
-
-    if (!snapshot.exists) {
-      throw Exception(
-        "Product does not exist.",
-      );
-    }
-
-    final data =
-        snapshot.data()
-            as Map<String, dynamic>;
-
-    final String? existingFarmerId =
-        data["farmerId"]?.toString();
-
-    if (existingFarmerId != user.uid) {
-      throw Exception(
-        "You are not authorized to update this product.",
-      );
-    }
-
-    final Map<String, dynamic> updatedData =
-        Map<String, dynamic>.from(
-      product.toMap(),
-    );
-
-    updatedData["id"] =
-        product.id;
-
-    updatedData["farmerId"] =
-        user.uid;
-
-    updatedData["updatedAt"] =
-        FieldValue.serverTimestamp();
-
-    await doc.update(
-      updatedData,
-    );
-
-    debugPrint(
-      "✅ PRODUCT UPDATED: ${product.id}",
-    );
   }
 
-  // ============================================================
-  // DELETE PRODUCT
-  // ============================================================
-
-  Future<void> deleteProduct(
-    String id,
-  ) async {
-    final User? user =
-        _auth.currentUser;
-
-    if (user == null) {
-      throw Exception(
-        "No farmer is currently logged in.",
-      );
+  Future<List<ProductModel>> fetchAllProducts({String? category}) async {
+    final rows = await _api.listListings(includePaused: false);
+    final list = rows.map(_fromBackend).toList();
+    if (category != null && category.isNotEmpty && category != 'All') {
+      return list.where((p) => p.category.toLowerCase().contains(category.toLowerCase())).toList();
     }
-
-    final DocumentReference doc =
-        products.doc(id);
-
-    final DocumentSnapshot snapshot =
-        await doc.get();
-
-    if (!snapshot.exists) {
-      throw Exception(
-        "Product does not exist.",
-      );
-    }
-
-    final data =
-        snapshot.data()
-            as Map<String, dynamic>;
-
-    final String? farmerId =
-        data["farmerId"]?.toString();
-
-    if (farmerId != user.uid) {
-      throw Exception(
-        "You are not authorized to delete this product.",
-      );
-    }
-
-    await doc.delete();
-
-    debugPrint(
-      "🗑️ PRODUCT DELETED: $id",
-    );
+    return list;
   }
 
-  // ============================================================
-  // UPDATE AVAILABILITY
-  // ============================================================
-
-  Future<void> updateAvailability(
-    String id,
-    bool available,
-  ) async {
-    final User? user =
-        _auth.currentUser;
-
-    if (user == null) {
-      throw Exception(
-        "No farmer is currently logged in.",
-      );
+  Stream<List<ProductModel>> getFarmerProducts(String farmerId) async* {
+    yield await fetchFarmerProducts(farmerId);
+    await for (final _ in Stream.periodic(const Duration(seconds: 5))) {
+      try {
+        yield await fetchFarmerProducts(farmerId);
+      } catch (_) {}
     }
-
-    final DocumentReference doc =
-        products.doc(id);
-
-    final DocumentSnapshot snapshot =
-        await doc.get();
-
-    if (!snapshot.exists) {
-      throw Exception(
-        "Product does not exist.",
-      );
-    }
-
-    final data =
-        snapshot.data()
-            as Map<String, dynamic>;
-
-    final String? farmerId =
-        data["farmerId"]?.toString();
-
-    if (farmerId != user.uid) {
-      throw Exception(
-        "You are not authorized to change this product.",
-      );
-    }
-
-    await doc.update({
-      "available": available,
-      "updatedAt":
-          FieldValue.serverTimestamp(),
-    });
-
-    debugPrint(
-      "✅ PRODUCT AVAILABILITY UPDATED: "
-      "$id → $available",
-    );
   }
 
-  // ============================================================
-  // UPDATE ONLY PRICE
-  // ============================================================
+  Future<List<ProductModel>> fetchFarmerProducts(String farmerId) async {
+    final targetId = farmerId.isNotEmpty ? farmerId : _api.currentUserId;
+    if (targetId.isEmpty) return [];
+    final rows = await _api.listListings(farmerId: targetId, includePaused: true);
+    return rows.map(_fromBackend).toList();
+  }
 
-  Future<void> updatePrice(
-    String id,
-    double price,
-  ) async {
-    final User? user =
-        _auth.currentUser;
-
-    if (user == null) {
-      throw Exception(
-        "No farmer is currently logged in.",
-      );
-    }
-
-    final DocumentReference doc =
-        products.doc(id);
-
-    final DocumentSnapshot snapshot =
-        await doc.get();
-
-    if (!snapshot.exists) {
-      throw Exception(
-        "Product does not exist.",
-      );
-    }
-
-    final data =
-        snapshot.data()
-            as Map<String, dynamic>;
-
-    final String? farmerId =
-        data["farmerId"]?.toString();
-
-    if (farmerId != user.uid) {
-      throw Exception(
-        "You are not authorized to change this product.",
-      );
-    }
-
-    await doc.update({
-      "price": price,
-      "updatedAt":
-          FieldValue.serverTimestamp(),
-    });
-
-    debugPrint(
-      "✅ PRODUCT PRICE UPDATED: "
-      "$id → ₹$price",
-    );
+  Stream<List<ProductModel>> getCurrentFarmerProducts() {
+    return getFarmerProducts(_api.currentUserId);
   }
 }

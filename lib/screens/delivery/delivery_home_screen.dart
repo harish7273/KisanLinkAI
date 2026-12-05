@@ -1,18 +1,18 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../models/delivery_partner_model.dart';
 import '../../models/order_model.dart';
-import '../../services/data_seed_service.dart';
 import '../../services/delivery_service.dart';
+import '../../services/kisan_api_service.dart';
 import '../../services/language_service.dart';
 import '../../widgets/live_map_widget.dart';
 import 'delivery_order_details_screen.dart';
 import 'delivery_navigate_farmer_screen.dart';
 import 'delivery_profile_screen.dart';
+import '../verification_status_screen.dart';
 
 class DeliveryHomeScreen extends StatefulWidget {
   const DeliveryHomeScreen({super.key});
@@ -52,16 +52,39 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
   }
 
   Future<void> _loadPartner() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-
     try {
-      // Ensure starter delivery orders are always seeded
-      await DataSeedService.ensureDeliveryOrdersSeeded(partnerId: user.uid);
+      final user = await KisanApiService.instance.refreshCurrentUser() ??
+          KisanApiService.instance.currentUser;
+      if (user == null || KisanApiService.instance.currentUserId.isEmpty) {
+        if (mounted) setState(() => loadingPartner = false);
+        return;
+      }
 
-      final doc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
-      if (doc.exists && doc.data() != null) {
-        final p = DeliveryPartnerModel.fromMap(doc.data()!, documentId: doc.id);
+      final profile = user['profile'] is Map
+          ? Map<String, dynamic>.from(user['profile'] as Map)
+          : <String, dynamic>{};
+
+      final p = DeliveryPartnerModel(
+        uid: user['id']?.toString() ?? KisanApiService.instance.currentUserId,
+        name: user['name']?.toString() ?? 'Delivery Partner',
+        phone: user['phone']?.toString() ?? '',
+        email: user['email']?.toString() ?? '',
+        vehicleType: profile['vehicle_type']?.toString() ?? 'Mini-Truck',
+        vehicleNumber: profile['vehicle_number']?.toString() ?? '',
+        licenseNumber: profile['driving_licence']?.toString() ?? '',
+        isOnline: profile['is_available'] == true || profile['is_available'] == 1,
+        currentLat: (profile['current_lat'] as num?)?.toDouble() ?? 11.0168,
+        currentLng: (profile['current_lng'] as num?)?.toDouble() ?? 76.9558,
+        totalDeliveries: (profile['total_deliveries'] as num?)?.toInt() ?? 0,
+        todayDeliveries: (profile['today_deliveries'] as num?)?.toInt() ?? 0,
+        inProgressDeliveries: (profile['in_progress_deliveries'] as num?)?.toInt() ?? 0,
+        rating: (profile['rating'] as num?)?.toDouble() ?? 5.0,
+        verificationStatus: user['kyc_status']?.toString() ?? 'REGISTERED',
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now(),
+      );
+
+      if (mounted) {
         setState(() {
           partner = p;
           isOnline = p.isOnline;
@@ -130,6 +153,8 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 12),
+
+                const PendingVerificationBanner(),
 
                 // Greeting Banner with Online Toggle
                 _buildGreetingBanner(partnerName),
@@ -1195,6 +1220,7 @@ class _DeliveryHomeScreenState extends State<DeliveryHomeScreen> {
   }
 
   Future<void> _acceptOrderDirect(OrderModel order) async {
+    if (!VerificationStatusScreen.guardVerifiedAction(context)) return;
     if (partner == null) return;
     final success = await DeliveryService.instance.acceptDelivery(
       orderId: order.orderId,

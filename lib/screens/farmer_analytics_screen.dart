@@ -1,8 +1,8 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import '../services/data_seed_service.dart';
+import '../models/product_model.dart';
+import '../services/kisan_api_service.dart';
 import '../services/language_service.dart';
+import '../services/product_service.dart';
 
 class FarmerAnalyticsScreen extends StatefulWidget {
   const FarmerAnalyticsScreen({super.key});
@@ -35,14 +35,7 @@ class _FarmerAnalyticsScreenState extends State<FarmerAnalyticsScreen> {
   }
 
   Future<void> _ensureFarmerData() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      await DataSeedService.ensureFarmerDataSeeded(
-        farmerUid: user.uid,
-        farmerName: user.displayName ?? 'Farmer',
-        phone: user.phoneNumber,
-      );
-    }
+    await KisanApiService.instance.refreshCurrentUser();
   }
 
   bool _belongsToFarmer(Map<String, dynamic> order, String farmerUid) {
@@ -61,8 +54,7 @@ class _FarmerAnalyticsScreenState extends State<FarmerAnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    final uid = user?.uid ?? '';
+    final uid = KisanApiService.instance.currentUserId;
 
     return Scaffold(
       backgroundColor: background,
@@ -89,16 +81,11 @@ class _FarmerAnalyticsScreenState extends State<FarmerAnalyticsScreen> {
                 style: const TextStyle(color: Colors.white54),
               ),
             )
-          : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: FirebaseFirestore.instance
-                  .collection('orders')
-                  .snapshots(),
+          : StreamBuilder<List<Map<String, dynamic>>>(
+              stream: KisanApiService.instance.streamNormalizedOrders(farmerId: uid),
               builder: (context, ordersSnap) {
-                return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                  stream: FirebaseFirestore.instance
-                      .collection('products')
-                      .where('farmerId', isEqualTo: uid)
-                      .snapshots(),
+                return StreamBuilder<List<ProductModel>>(
+                  stream: ProductService().getFarmerProducts(uid),
                   builder: (context, productsSnap) {
                     if (ordersSnap.connectionState == ConnectionState.waiting &&
                         !ordersSnap.hasData) {
@@ -107,12 +94,12 @@ class _FarmerAnalyticsScreenState extends State<FarmerAnalyticsScreen> {
                       );
                     }
 
-                    final allOrderDocs = ordersSnap.data?.docs ?? [];
-                    final productDocs = productsSnap.data?.docs ?? [];
+                    final allOrderDocs = ordersSnap.data ?? [];
+                    final productDocs = productsSnap.data ?? [];
 
                     // Filter orders belonging to this farmer
-                    final orderDocs = allOrderDocs.where((doc) {
-                      return _belongsToFarmer(doc.data(), uid);
+                    final orderDocs = allOrderDocs.where((d) {
+                      return _belongsToFarmer(d, uid);
                     }).toList();
 
                     double totalRevenue = 0.0;
@@ -122,8 +109,7 @@ class _FarmerAnalyticsScreenState extends State<FarmerAnalyticsScreen> {
                     final Map<String, double> cropSalesKg = {};
                     final Map<String, double> cropRevenue = {};
 
-                    for (final doc in orderDocs) {
-                      final d = doc.data();
+                    for (final d in orderDocs) {
                       final total = (d['orderTotal'] ?? d['totalAmount'] ?? d['amount'] ?? 0);
                       final totalVal = total is num ? total.toDouble() : (double.tryParse('$total') ?? 0.0);
 
@@ -164,11 +150,8 @@ class _FarmerAnalyticsScreenState extends State<FarmerAnalyticsScreen> {
                     // Fallback top crops if order items not recorded yet: use farmer products
                     if (cropSalesKg.isEmpty) {
                       for (final p in productDocs) {
-                        final data = p.data();
-                        final pName = data['name']?.toString() ?? 'Produce';
-                        final pQty = data['quantity'];
-                        final pVal = pQty is num ? pQty.toDouble() : (double.tryParse('$pQty') ?? 10.0);
-                        cropSalesKg[pName] = pVal;
+                        final pName = p.name.isNotEmpty ? p.name : 'Produce';
+                        cropSalesKg[pName] = p.quantity.toDouble();
                       }
                     }
 

@@ -4,50 +4,41 @@ import random
 import hashlib
 from datetime import datetime, timezone, timedelta
 from .database import db_session, init_db
-from .config import FOUNDER_NAME, FOUNDER_PHONE
+from .config import BASE_DIR, FOUNDER_NAME, FOUNDER_PHONE, DATA_MODE
+from .auth import hash_password
 
 random.seed(42)
 
-def seed_database():
+def seed_database(actor_id: str = "staff_founder", action_name: str = "SYSTEM_INIT"):
+    if DATA_MODE != "sample":
+        raise RuntimeError("SECURITY_BLOCK: seed_database() is strictly disabled when DATA_MODE != 'sample'.")
     init_db()
     with db_session() as conn:
         cursor = conn.cursor()
-        
-        # Clear existing seed data if any
+
+        # Critical safeguard: never wipe a database that holds real non-sample accounts outside sample DB
+        cursor.execute("SELECT COUNT(*) AS cnt FROM users WHERE is_sample = 0 AND role != 'staff' AND id NOT LIKE 'frm_%' AND id NOT LIKE 'byr_%' AND id NOT LIKE 'del_%';")
+        real_row = cursor.fetchone()
+        if real_row and real_row["cnt"] > 0:
+            raise RuntimeError("SECURITY_BLOCK: Real user accounts detected. Aborting demo reset to protect non-demo records.")
+
+        # Clear existing sample records safely
         cursor.execute("SELECT count(*) as cnt FROM locations;")
         row = cursor.fetchone()
         if row and row["cnt"] > 0:
             print("[Seed] Existing records detected. Resetting seed data...")
-            cursor.execute("DELETE FROM order_events;")
-            cursor.execute("DELETE FROM tracking_points;")
-            cursor.execute("DELETE FROM deliveries;")
-            cursor.execute("DELETE FROM wallet_transactions;")
-            cursor.execute("DELETE FROM ratings;")
-            cursor.execute("DELETE FROM wallet_transactions;")
-            cursor.execute("DELETE FROM payout_requests;")
-            cursor.execute("DELETE FROM wallets;")
-            cursor.execute("DELETE FROM disputes;")
-            cursor.execute("DELETE FROM support_messages;")
-            cursor.execute("DELETE FROM support_tickets;")
-            cursor.execute("DELETE FROM notifications;")
-            cursor.execute("DELETE FROM lots;")
-            cursor.execute("DELETE FROM quality_scans;")
-            cursor.execute("DELETE FROM delivery_alerts;")
-            cursor.execute("DELETE FROM tracking_points;")
-            cursor.execute("DELETE FROM deliveries;")
-            cursor.execute("DELETE FROM order_events;")
-            cursor.execute("DELETE FROM orders;")
-            cursor.execute("DELETE FROM demands;")
-            cursor.execute("DELETE FROM listings;")
-            cursor.execute("DELETE FROM vehicles;")
-            cursor.execute("DELETE FROM staff_profiles;")
-            cursor.execute("DELETE FROM delivery_profiles;")
-            cursor.execute("DELETE FROM buyer_profiles;")
-            cursor.execute("DELETE FROM farmer_profiles;")
-            cursor.execute("DELETE FROM users;")
-            cursor.execute("DELETE FROM crops;")
-            cursor.execute("DELETE FROM locations;")
-            cursor.execute("DELETE FROM platform_settings;")
+            for tbl in [
+                "offline_sync_receipts", "otp_records", "demand_responses", "quality_corrections",
+                "pool_bookings", "kisan_pools", "auction_bids", "auctions",
+                "verification_reviews", "verification_documents",
+                "order_events", "tracking_points", "deliveries", "delivery_alerts",
+                "wallet_transactions", "payout_requests", "wallets", "ratings", "disputes",
+                "support_messages", "support_tickets", "notifications", "lots", "quality_scans",
+                "orders", "demands", "listings", "vehicles",
+                "staff_profiles", "delivery_profiles", "buyer_profiles", "farmer_profiles",
+                "users", "crops", "locations", "platform_settings"
+            ]:
+                cursor.execute(f"DELETE FROM {tbl};")
             cursor.execute("DROP TRIGGER IF EXISTS trg_prevent_audit_update;")
             cursor.execute("DROP TRIGGER IF EXISTS trg_prevent_audit_delete;")
             cursor.execute("DELETE FROM audit_logs;")
@@ -82,7 +73,8 @@ def seed_database():
         print(f"[Seed] Inserted {len(locations_data)} shared location records.")
 
         # 2. Crops (65 Crops)
-        with open("data/production_seed_data.json", "r", encoding="utf-8") as f:
+        seed_json_path = BASE_DIR / "data" / "production_seed_data.json"
+        with open(seed_json_path, "r", encoding="utf-8") as f:
             raw_seed = json.load(f)
             
         crops_list = raw_seed.get("crops", [])
@@ -112,13 +104,13 @@ def seed_database():
             ("staff_field", "+919443311005", "M. Senthil", "senthil.fvo@kisanai.com", "staff", "field_verification_officer", "Field Verification", json.dumps(["KYC_VERIFY", "GPS_AUDIT", "FARM_VISIT_SCHEDULE"])),
         ]
         
-        # Default staff password hash (bcrypt / argon2 mock hash for demo, salt: kisanai)
-        mock_staff_hash = hashlib.sha256("KisanAI@Office2026!".encode("utf-8")).hexdigest()
+        # Secure salted PBKDF2 hash for sample staff accounts
+        mock_staff_hash = hash_password("KisanAI@Office2026!", salt="kisanai_staff_2026")
         
         for uid, phone, name, email, role, s_role, dept, perms in staff_data:
             cursor.execute("""
-                INSERT INTO users (id, phone, name, email, role, kyc_status, is_verified, password_hash, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 'APPROVED', 1, ?, ?, ?);
+                INSERT INTO users (id, phone, name, email, role, kyc_status, is_verified, phone_verified, is_active, password_hash, is_sample, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, 'APPROVED', 1, 1, 1, ?, 1, ?, ?);
             """, (uid, phone, name, email, role, mock_staff_hash, now, now))
             
             cursor.execute("""
@@ -128,7 +120,7 @@ def seed_database():
             
         print("[Seed] Inserted 6 Staff accounts.")
 
-        # 4. Farmers (85 verified farmers)
+        # 4. Farmers (85 producers: sample coverage across all workflow states)
         raw_farmers = raw_seed.get("farmers", [])
         loc_keys = [l[0] for l in locations_data]
         
@@ -136,17 +128,48 @@ def seed_database():
             f_uid = f["uid"]
             loc_id = loc_keys[idx % len(loc_keys)]
             is_ver = 1 if idx >= 6 else 0
-            kyc_st = "APPROVED" if is_ver else "UNDER_REVIEW"
+            if idx < 2:
+                kyc_st = "PENDING_VERIFICATION"
+            elif idx < 4:
+                kyc_st = "UNDER_REVIEW"
+            elif idx == 4:
+                kyc_st = "CORRECTION_REQUIRED"
+            elif idx == 5:
+                kyc_st = "REJECTED"
+            else:
+                kyc_st = "APPROVED"
+            app_ref = f"APP-FRM-2026-{1001 + idx}"
+            rej_reason = (
+                "Survey number mismatch on Land Patta copy. Please upload clearer Patta extract."
+                if idx == 4 else ("Submitted ID document could not be validated." if idx == 5 else None)
+            )
+            corr_fields = json.dumps(["land_patta", "farm_name"]) if idx == 4 else None
             
             cursor.execute("""
-                INSERT INTO users (id, phone, name, email, role, kyc_status, is_verified, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 'farmer', ?, ?, ?, ?);
-            """, (f_uid, f["phone"], f["name"], f"{f_uid}@kisanai.app", kyc_st, is_ver, f["createdAt"], now))
+                INSERT INTO users (
+                    id, phone, name, email, role, kyc_status, is_verified, phone_verified, is_active,
+                    application_ref, assigned_reviewer_id, assigned_reviewer_role, rejection_reason, correction_fields,
+                    is_sample, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'farmer', ?, ?, 1, 1, ?, 'staff_field', 'field_verification_officer', ?, ?, 1, ?, ?);
+            """, (f_uid, f["phone"], f["name"], f"{f_uid}@kisanai.app", kyc_st, is_ver, app_ref, rej_reason, corr_fields, f["createdAt"], now))
             
             cursor.execute("""
-                INSERT INTO farmer_profiles (user_id, farm_name, farm_size_acres, district, village, location_id, gps_latitude, gps_longitude)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?);
-            """, (f_uid, f"{f['name']}'s Farm", f["farmSizeAcres"], f["district"], f["location"].split(",")[0], loc_id, f["lat"], f["lng"]))
+                INSERT INTO farmer_profiles (user_id, farm_name, farm_size_acres, district, village, location_id, gps_latitude, gps_longitude, state, block_taluk, crops_grown)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Tamil Nadu', ?, 'Tomato, Onion');
+            """, (f_uid, f"{f['name']}'s Farm", f["farmSizeAcres"], f["district"], f["location"].split(",")[0], loc_id, f["lat"], f["lng"], f["district"]))
+
+            for dt, mn in [("ID_PROOF", f"Aadhaar ****{1000+idx}"), ("LAND_PATTA", f"Patta #TN-{7400+idx}")]:
+                doc_id = f"doc_{f_uid}_{dt.lower()}"
+                cursor.execute("""
+                    INSERT INTO verification_documents (id, user_id, doc_type, masked_number, file_ref, status, uploaded_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?);
+                """, (doc_id, f_uid, dt, mn, f"/api/v1/kyc/documents/{doc_id}", kyc_st, now))
+
+            if idx in (4, 5):
+                cursor.execute("""
+                    INSERT INTO verification_reviews (id, user_id, user_role, action, reviewer_id, reviewer_role, previous_status, new_status, notes, correction_fields, created_at)
+                    VALUES (?, ?, 'farmer', ?, 'staff_field', 'field_verification_officer', 'UNDER_REVIEW', ?, ?, ?, ?);
+                """, (f"rev_seed_f_{idx}", f_uid, "CORRECTION_REQUIRED" if idx == 4 else "REJECT", kyc_st, rej_reason, corr_fields, now))
             
             # Initialize wallet
             w_id = f"wal_{f_uid}"
@@ -157,21 +180,31 @@ def seed_database():
             
         print(f"[Seed] Inserted {len(raw_farmers)} Farmers.")
 
-        # 5. Buyers (85 verified buyers)
+        # 5. Buyers (85 buyers: first 2 PENDING_VERIFICATION/UNDER_REVIEW for Ops Manager review)
         raw_buyers = raw_seed.get("buyers", [])
         for idx, b in enumerate(raw_buyers):
             b_uid = b["uid"]
             loc_id = loc_keys[(idx + 2) % len(loc_keys)]
+            b_ver = 1 if idx >= 2 else 0
+            b_kyc = "APPROVED" if b_ver else ("PENDING_VERIFICATION" if idx == 0 else "UNDER_REVIEW")
             
             cursor.execute("""
-                INSERT INTO users (id, phone, name, email, role, kyc_status, is_verified, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 'buyer', 'APPROVED', 1, ?, ?);
-            """, (b_uid, b["phone"], b["name"], f"{b_uid}@kisanai.app", b["createdAt"], now))
+                INSERT INTO users (
+                    id, phone, name, email, role, kyc_status, is_verified, phone_verified, is_active,
+                    application_ref, assigned_reviewer_id, assigned_reviewer_role, is_sample, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'buyer', ?, ?, 1, 1, ?, 'staff_ops', 'ops_manager', 1, ?, ?);
+            """, (b_uid, b["phone"], b["name"], f"{b_uid}@kisanai.app", b_kyc, b_ver, f"APP-BUY-2026-{2001+idx}", b["createdAt"], now))
             
             cursor.execute("""
-                INSERT INTO buyer_profiles (user_id, business_name, gstin, delivery_location_id, address)
-                VALUES (?, ?, ?, ?, ?);
-            """, (b_uid, b["name"], f"33AAACL{random.randint(1000,9999)}A1Z{random.randint(1,9)}", loc_id, b["location"]))
+                INSERT INTO buyer_profiles (user_id, business_name, gstin, delivery_location_id, address, buyer_type, district, usual_crops)
+                VALUES (?, ?, ?, ?, ?, 'wholesaler', ?, 'Tomato, Onion, Banana');
+            """, (b_uid, b["name"], f"33AAACL{random.randint(1000,9999)}A1Z{random.randint(1,9)}", loc_id, b["location"], b.get("district", "Coimbatore")))
+
+            doc_id = f"doc_{b_uid}_biz"
+            cursor.execute("""
+                INSERT INTO verification_documents (id, user_id, doc_type, masked_number, file_ref, status, uploaded_at)
+                VALUES (?, ?, 'BUSINESS_LICENCE', ?, ?, ?, ?);
+            """, (doc_id, b_uid, f"GSTIN-TN-{2000+idx}", f"/api/v1/kyc/documents/{doc_id}", b_kyc, now))
             
             w_id = f"wal_{b_uid}"
             cursor.execute("""
@@ -181,27 +214,39 @@ def seed_database():
             
         print(f"[Seed] Inserted {len(raw_buyers)} Buyers.")
 
-        # 6. Delivery Partners (45 verified partners)
+        # 6. Delivery Partners (45 partners: first 2 PENDING_VERIFICATION/UNDER_REVIEW with pending Support Call)
         raw_partners = raw_seed.get("delivery_partners", [])
         for idx, d in enumerate(raw_partners):
             d_uid = d["uid"]
             veh_id = f"veh_{d_uid}"
             has_cold = 1 if "reefer" in d["vehicleCategory"].lower() or "cold" in d["vehicleType"].lower() else 0
+            d_ver = 1 if idx >= 2 else 0
+            d_kyc = "APPROVED" if d_ver else ("PENDING_VERIFICATION" if idx == 0 else "UNDER_REVIEW")
+            call_st = "COMPLETED" if d_ver else "PENDING"
             
             cursor.execute("""
-                INSERT INTO users (id, phone, name, email, role, kyc_status, is_verified, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 'delivery_partner', 'APPROVED', 1, ?, ?);
-            """, (d_uid, d["phone"], d["name"], f"{d_uid}@kisanai.app", d["createdAt"], now))
+                INSERT INTO users (
+                    id, phone, name, email, role, kyc_status, is_verified, phone_verified, is_active,
+                    application_ref, assigned_reviewer_id, assigned_reviewer_role, is_sample, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'delivery_partner', ?, ?, 1, 1, ?, 'staff_ops', 'ops_manager', 1, ?, ?);
+            """, (d_uid, d["phone"], d["name"], f"{d_uid}@kisanai.app", d_kyc, d_ver, f"APP-DLV-2026-{3001+idx}", d["createdAt"], now))
             
             cursor.execute("""
-                INSERT INTO vehicles (id, partner_id, vehicle_type, plate_number, capacity_kg, has_cold_chain, is_active)
-                VALUES (?, ?, ?, ?, ?, ?, 1);
-            """, (veh_id, d_uid, d["vehicleType"], d["vehiclePlate"], d["capacityKg"], has_cold))
+                INSERT INTO vehicles (id, partner_id, vehicle_type, vehicle_category, plate_number, capacity_kg, has_cold_chain, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1);
+            """, (veh_id, d_uid, d["vehicleType"], d.get("vehicleCategory", "Mini Goods Carrier"), d["vehiclePlate"], d["capacityKg"], has_cold))
             
             cursor.execute("""
-                INSERT INTO delivery_profiles (user_id, vehicle_id, driving_licence, rc_number, insurance, is_online, rating, active_orders_count)
-                VALUES (?, ?, ?, ?, 'INS-TN-2026-VAL', ?, ?, 0);
-            """, (d_uid, veh_id, f"DL-TN-{random.randint(10000000, 99999999)}", f"RC-{d['vehiclePlate']}", 1 if d["isOnline"] else 0, d["rating"]))
+                INSERT INTO delivery_profiles (user_id, vehicle_id, vehicle_category, driving_licence, rc_number, insurance, is_online, rating, active_orders_count, total_deliveries, support_call_status, district)
+                VALUES (?, ?, ?, ?, ?, 'INS-TN-2026-VAL', ?, ?, 0, ?, ?, ?);
+            """, (d_uid, veh_id, d.get("vehicleCategory", "Mini Goods Carrier"), f"DL-TN-{random.randint(10000000, 99999999)}", f"RC-{d['vehiclePlate']}", 1 if d["isOnline"] else 0, d["rating"], 12 + (idx % 35), call_st, d.get("district", "Coimbatore")))
+
+            for dt, mn in [("DRIVING_LICENCE", f"DL-TN-****{1000+idx}"), ("VEHICLE_RC", d["vehiclePlate"])]:
+                doc_id = f"doc_{d_uid}_{dt.lower()}"
+                cursor.execute("""
+                    INSERT INTO verification_documents (id, user_id, doc_type, masked_number, file_ref, status, uploaded_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?);
+                """, (doc_id, d_uid, dt, mn, f"/api/v1/kyc/documents/{doc_id}", d_kyc, now))
             
             w_id = f"wal_{d_uid}"
             cursor.execute("""
@@ -318,6 +363,119 @@ def seed_database():
 
         print(f"[Seed] Inserted {len(raw_orders)} Orders and reconciled ledger balances.")
 
+        # 8B. Support Tickets, Disputes, Payouts, Auctions, KisanPools & Quality Corrections (Unified Sample World)
+        first_farmer_id = raw_farmers[6]["uid"] if len(raw_farmers) > 6 else raw_farmers[0]["uid"]
+        first_buyer_id = raw_buyers[2]["uid"] if len(raw_buyers) > 2 else raw_buyers[0]["uid"]
+        first_partner_id = raw_partners[2]["uid"] if len(raw_partners) > 2 else raw_partners[0]["uid"]
+        disputed_order = next((o for o in raw_orders if o["orderStatus"] == "disputed"), raw_orders[0])
+        sample_order = raw_orders[0]
+
+        cursor.execute("""
+            INSERT INTO support_tickets (id, ticket_number, user_id, user_role, category, priority, status, subject, description, created_at, updated_at)
+            VALUES ('tkt_seed_501', 'TCK-2026-501', ?, 'farmer', 'QUALITY', 'URGENT', 'OPEN',
+                    'Early Blight spray advisory required before monsoon shower',
+                    'Need verified agronomy advice on Mancozeb application window for 4.5 acre tomato harvest.', ?, ?);
+        """, (first_farmer_id, now, now))
+        cursor.execute("""
+            INSERT INTO support_messages (id, ticket_id, sender_id, sender_role, message, timestamp)
+            VALUES ('msg_seed_01', 'tkt_seed_501', ?, 'farmer', 'Weather alert shows rain in 48 hours. When should I spray?', ?);
+        """, (first_farmer_id, now))
+        cursor.execute("""
+            INSERT INTO support_tickets (id, ticket_number, user_id, user_role, category, priority, status, subject, description, created_at, updated_at)
+            VALUES ('tkt_seed_502', 'TCK-2026-502', ?, 'delivery_partner', 'DELIVERY', 'HIGH', 'OPEN',
+                    'Delivery OTP confirmation timeout at buyer basement dock',
+                    'Poor cellular signal at unloading bay; need verification assistance.', ?, ?);
+        """, (first_partner_id, now, now))
+
+        cursor.execute("""
+            INSERT INTO disputes (id, order_id, raised_by, reason, status, resolution_amount, created_at, updated_at)
+            VALUES ('DSP-2026-104', ?, ?, 'Reefer temperature spiked to 7.8C for 20 minutes near Pollachi bypass.', 'OPEN', 1200.0, ?, ?);
+        """, (disputed_order["orderId"], disputed_order["buyerId"], now, now))
+
+        # Balanced payout request linked to existing credited farmer wallet
+        cursor.execute("SELECT w.id, w.user_id, w.balance FROM wallets w JOIN users u ON w.user_id = u.id WHERE u.role = 'farmer' AND w.balance >= 2000 LIMIT 1;")
+        fw_row = cursor.fetchone()
+        if fw_row:
+            new_bal = round(fw_row["balance"] - 1500.0, 2)
+            cursor.execute("UPDATE wallets SET balance = ?, pending_withdrawal = 1500.0, updated_at = ? WHERE id = ?;", (new_bal, now, fw_row["id"]))
+            cursor.execute("""
+                INSERT INTO payout_requests (id, user_id, amount, payout_method, upi_id, status, requested_at)
+                VALUES ('PO-8901', ?, 1500.0, 'UPI', 'farmer@oksbi', 'PENDING', ?);
+            """, (fw_row["user_id"], now))
+            cursor.execute("""
+                INSERT INTO wallet_transactions (id, wallet_id, user_id, transaction_type, amount, balance_after, reference_note, timestamp)
+                VALUES ('tx_seed_po8901', ?, ?, 'DEBIT_WITHDRAWAL', 1500.0, ?, 'Pending payout request PO-8901', ?);
+            """, (fw_row["id"], fw_row["user_id"], new_bal, now))
+
+        # Auctions (1 Ascending + 1 Dutch)
+        ends_future = (datetime.now(timezone.utc) + timedelta(hours=4)).isoformat()
+        cursor.execute("""
+            INSERT INTO auctions (
+                id, auction_number, farmer_id, crop_id, crop_name, variety, mode, quantity_kg, unit,
+                start_price, current_price, min_price, price_step, step_interval_sec, anti_snipe_sec,
+                location_id, quality_grade, bid_count, status, is_seed, starts_at, ends_at, created_at
+            ) VALUES (
+                'auc_seed_01', 'AUC-2026-101', ?, 'crop_001', 'Tomato', 'Bangalore Hybrid', 'ASCENDING', 600.0, 'kg',
+                28.0, 31.0, 26.0, 1.0, 300, 120, 'loc_udumalpet', 'Grade A', 2, 'LIVE', 1, ?, ?, ?
+            );
+        """, (first_farmer_id, now, ends_future, now))
+        cursor.execute("""
+            INSERT INTO auctions (
+                id, auction_number, farmer_id, crop_id, crop_name, variety, mode, quantity_kg, unit,
+                start_price, current_price, min_price, price_step, step_interval_sec, anti_snipe_sec,
+                location_id, quality_grade, bid_count, status, is_seed, starts_at, ends_at, created_at
+            ) VALUES (
+                'auc_seed_02', 'AUC-2026-102', ?, 'crop_002', 'Onion', 'Bellary Big', 'DUTCH', 900.0, 'kg',
+                42.0, 42.0, 28.0, 2.0, 300, 120, 'loc_pollachi', 'Grade A', 0, 'LIVE', 1, ?, ?, ?
+            );
+        """, (first_farmer_id, now, ends_future, now))
+
+        # KisanPool Shared Logistics Corridors
+        cursor.execute("""
+            INSERT INTO kisan_pools (
+                id, corridor_name, highway, vehicle_type, vehicle_number, driver_id, driver_name,
+                max_capacity_kg, current_load_kg, origin, destination, departure_time,
+                solo_cost_per_kg, pooled_cost_per_kg, status, is_seed, created_at
+            ) VALUES (
+                'POOL-NH83-01', 'Pollachi - Coimbatore Central Hub', 'NH-83 Corridor',
+                'Tata Ace Reefer (2.2T)', 'TN-38-BZ-4412', ?, 'Manikandan S.',
+                2200.0, 950.0, 'Pollachi Market', 'Coimbatore Wholesale Terminal', 'Today 04:30 PM',
+                6.0, 1.8, 'ACTIVE', 1, ?
+            );
+        """, (first_partner_id, now))
+        cursor.execute("""
+            INSERT INTO kisan_pools (
+                id, corridor_name, highway, vehicle_type, vehicle_number, driver_id, driver_name,
+                max_capacity_kg, current_load_kg, origin, destination, departure_time,
+                solo_cost_per_kg, pooled_cost_per_kg, status, is_seed, created_at
+            ) VALUES (
+                'POOL-NH544-02', 'Udumalpet - Tiruppur Agri Corridor', 'NH-544 Express',
+                'Mahindra Bolero Maxi Truck', 'TN-39-AP-8812', ?, 'Karthik R.',
+                1800.0, 600.0, 'Udumalpet Central', 'Tiruppur Logistics Hub', 'Today 06:00 PM',
+                5.5, 1.6, 'ACTIVE', 1, ?
+            );
+        """, (first_partner_id, now))
+
+        # Quality Scans, Verified Lot & HITL Correction
+        cursor.execute("""
+            INSERT INTO quality_scans (
+                id, user_id, crop_id, grade, rot_percentage, defect_percentage, uniformity_percentage,
+                ripeness_percentage, ai_confidence, photo_hash, lot_id, status, created_at
+            ) VALUES (
+                'scn_seed_01', ?, 'crop_001', 'Grade A', 0.0, 1.4, 94.5, 91.0, 0.96,
+                'a1b2c3d4e5f60001', 'lot_seed_01', 'VERIFIED', ?
+            );
+        """, (first_farmer_id, now))
+        cursor.execute("""
+            INSERT INTO quality_corrections (
+                id, scan_id, certificate_id, farmer_id, crop_name, detected_crop,
+                system_grade, system_defect_pct, user_correction, reason, status, created_at
+            ) VALUES (
+                'QCR-9402', 'scn_seed_01', 'CERT-9402', ?, 'Tomato', 'Tomato',
+                'Grade C', 11.4, 'Grade B', 'Farmer requested agronomist second-look on superficial skin marks', 'PENDING_REVIEW', ?
+            );
+        """, (first_farmer_id, now))
+
         # 9. Platform Controls / Settings
         settings = [
             ("SUPPORT_PHONE_NUMBER", "+91 94433 00000", "Central KisanAI Customer Support Helpline"),
@@ -338,10 +496,10 @@ def seed_database():
 
         # 10. Chained Audit Log Genesis Block
         prev_h = "00000000000000000000000000000000"
-        action = "SYSTEM_INIT"
-        actor = "staff_founder"
+        action = action_name or "SYSTEM_INIT"
+        actor = actor_id or "staff_founder"
         target = "system"
-        det = "KisanAI Master Dataset Initialized"
+        det = "Demo dataset reset to clean seed state" if action == "DEMO_DATA_RESET" else "KisanAI Master Dataset Initialized"
         gen_raw = f"{prev_h}|{action}|{actor}|{target}|{now}|{det}"
         gen_hash = hashlib.sha256(gen_raw.encode("utf-8")).hexdigest()
         cursor.execute("""
@@ -366,6 +524,14 @@ def seed_database():
         """)
 
     print("[Seed] Database seeding completed successfully.")
+    return {
+        "farmers": len(raw_farmers),
+        "buyers": len(raw_buyers),
+        "partners": len(raw_partners),
+        "listings": len(raw_listings),
+        "orders": len(raw_orders),
+        "crops": len(crops_list),
+    }
 
 if __name__ == "__main__":
     seed_database()

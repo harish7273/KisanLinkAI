@@ -36,16 +36,21 @@ android {
 
     signingConfigs {
         create("release") {
-            keyAlias = keystoreProperties["keyAlias"] as String? ?: "kisanai_release_key"
-            keyPassword = keystoreProperties["keyPassword"] as String? ?: "KisanAI@SecureRelease2026"
-            storeFile = keystoreProperties["storeFile"]?.let { file(it) } ?: file("C:/Users/haris/kisanai_release.jks")
-            storePassword = keystoreProperties["storePassword"] as String? ?: "KisanAI@SecureRelease2026"
+            keyAlias = keystoreProperties["keyAlias"] as String? ?: System.getenv("KISANAI_KEY_ALIAS")
+            keyPassword = keystoreProperties["keyPassword"] as String? ?: System.getenv("KISANAI_KEY_PASSWORD")
+            storeFile = (keystoreProperties["storeFile"] as String? ?: System.getenv("KISANAI_KEYSTORE_PATH"))?.let { file(it) }
+            storePassword = keystoreProperties["storePassword"] as String? ?: System.getenv("KISANAI_STORE_PASSWORD")
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            val hasReleaseSigning = signingConfigs.getByName("release").storeFile?.exists() == true
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = false
             isShrinkResources = false
         }

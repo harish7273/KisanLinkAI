@@ -27,7 +27,8 @@ const ROLES_DEFINITION = {
       "view_executive", "view_operations", "view_support", "view_quality", 
       "view_finance", "view_field_kyc", "manage_staff", "view_audit_logs", 
       "export_reports", "system_settings", "reassign_partner", "approve_payout", 
-      "approve_kyc", "override_grade", "resolve_dispute"
+      "approve_kyc", "reject_kyc", "request_kyc_correction", "assign_kyc_reviewer",
+      "add_kyc_note", "suspend_user", "reset_demo_data", "override_grade", "resolve_dispute"
     ],
     allowedRoutes: [
       "#/admin/executive", "#/admin/operations", "#/admin/support", 
@@ -36,14 +37,17 @@ const ROLES_DEFINITION = {
       "#/admin/audit", "#/admin/settings", "#/admin/profile"
     ],
     navItems: [
-      { id: "nav-executive", label: "Executive Overview", route: "#/admin/executive", icon: "nav_executive" },
-      { id: "nav-operations", label: "Live Fleet & Dispatch", route: "#/admin/operations", icon: "nav_fleet" },
-      { id: "nav-users", label: "Users & Staff Directory", route: "#/admin/users", icon: "nav_users" },
-      { id: "nav-orders", label: "Orders & Lifecycle", route: "#/admin/orders", icon: "nav_orders" },
-      { id: "nav-finance", label: "Treasury & Finance", route: "#/admin/finance", icon: "nav_finance" },
-      { id: "nav-quality", label: "Quality Oversight", route: "#/admin/quality", icon: "nav_quality" },
-      { id: "nav-audit", label: "Immutable Audit Log", route: "#/admin/audit", icon: "nav_audit" },
-      { id: "nav-settings", label: "Platform Controls", route: "#/admin/settings", icon: "nav_settings" },
+      { id: "nav-executive", label: "Executive Overview", labelKey: "nav_executive", route: "#/admin/executive", icon: "nav_executive" },
+      { id: "nav-field-kyc", label: "Verification Centre", labelKey: "nav_verification_centre", route: "#/admin/field-kyc", icon: "nav_kyc" },
+      { id: "nav-operations", label: "Live Fleet & Dispatch", labelKey: "nav_fleet", route: "#/admin/operations", icon: "nav_fleet" },
+      { id: "nav-users", label: "Users & Staff Directory", labelKey: "nav_users", route: "#/admin/users", icon: "nav_users" },
+      { id: "nav-orders", label: "Orders & Lifecycle", labelKey: "nav_orders", route: "#/admin/orders", icon: "nav_orders" },
+      { id: "nav-disputes", label: "Disputes & Mediation", labelKey: "nav_disputes", route: "#/admin/disputes", icon: "nav_disputes" },
+      { id: "nav-support", label: "Support Inbox & SLA", labelKey: "nav_support", route: "#/admin/support", icon: "nav_support" },
+      { id: "nav-finance", label: "Treasury & Finance", labelKey: "nav_finance", route: "#/admin/finance", icon: "nav_finance" },
+      { id: "nav-quality", label: "Quality Oversight", labelKey: "nav_quality", route: "#/admin/quality", icon: "nav_quality" },
+      { id: "nav-audit", label: "Immutable Audit Log", labelKey: "nav_audit", route: "#/admin/audit", icon: "nav_audit" },
+      { id: "nav-settings", label: "Platform Controls", labelKey: "nav_settings", route: "#/admin/settings", icon: "nav_settings" },
     ]
   },
 
@@ -59,15 +63,18 @@ const ROLES_DEFINITION = {
     descriptionHi: "लाइव लॉजिस्टिक्स डिस्पैच, रीफर फ्लीट मॉनिटरिंग, रूट देरी एवं वाहन आवंटन।",
     permissions: [
       "view_operations", "reassign_partner", "view_orders", "view_disputes", 
-      "resolve_dispute", "view_live_telematics"
+      "resolve_dispute", "view_live_telematics", "approve_buyer_kyc", "approve_partner_kyc",
+      "reject_kyc", "request_kyc_correction", "assign_kyc_reviewer", "add_kyc_note",
+      "suspend_user", "reset_demo_data", "view_field_kyc", "view_auctions"
     ],
     allowedRoutes: [
-      "#/admin/operations", "#/admin/orders", "#/admin/disputes", "#/admin/profile"
+      "#/admin/operations", "#/admin/orders", "#/admin/disputes", "#/admin/field-kyc", "#/admin/users", "#/admin/profile"
     ],
     navItems: [
-      { id: "nav-operations", label: "Dispatch Deck & Map", route: "#/admin/operations", icon: "nav_fleet" },
-      { id: "nav-orders", label: "Order Pipeline", route: "#/admin/orders", icon: "nav_orders" },
-      { id: "nav-disputes", label: "Delivery Disputes", route: "#/admin/disputes", icon: "nav_disputes" },
+      { id: "nav-operations", label: "Dispatch Deck & Map", labelKey: "nav_fleet", route: "#/admin/operations", icon: "nav_fleet" },
+      { id: "nav-orders", label: "Order Pipeline", labelKey: "nav_orders", route: "#/admin/orders", icon: "nav_orders" },
+      { id: "nav-ops-kyc", label: "Buyer & Partner Approvals", labelKey: "nav_buyer_partner_kyc", route: "#/admin/field-kyc", icon: "nav_kyc" },
+      { id: "nav-disputes", label: "Delivery Disputes", labelKey: "nav_disputes", route: "#/admin/disputes", icon: "nav_disputes" },
     ]
   },
 
@@ -78,20 +85,22 @@ const ROLES_DEFINITION = {
     nameHi: "ग्राहक सहायता एजेंट",
     avatar: "role_support_agent",
     route: "#/admin/support",
-    descriptionEn: "User ticket inbox, SLA clocks, customer order lookup & real-time dispute chat.",
-    descriptionTa: "பயனர் உதவி டிக்கெட்டுகள், வாடிக்கையாளர் தேடல் & சர்ச்சை தீர்வு அரட்டை.",
-    descriptionHi: "उपयोगकर्ता टिकट, एसएलए टाइमर, ऑर्डर पूछताछ एवं समाधान चैट।",
+    descriptionEn: "User ticket inbox, partner verification calls, customer lookup & live dispute chat.",
+    descriptionTa: "பயனர் உதவி டிக்கெட்டுகள், ஓட்டுநர் அழைப்பு சரிபார்ப்பு & சர்ச்சை தீர்வு அரட்டை.",
+    descriptionHi: "उपयोगकर्ता टिकट, पार्टनर कॉल सत्यापन, ऑर्डर पूछताछ एवं समाधान चैट।",
     permissions: [
       "view_support", "view_tickets", "reply_tickets", "lookup_users", 
-      "view_orders", "view_disputes", "resolve_dispute"
+      "view_orders", "view_disputes", "resolve_dispute", "log_partner_call",
+      "view_field_kyc", "add_kyc_note"
     ],
     allowedRoutes: [
-      "#/admin/support", "#/admin/orders", "#/admin/disputes", "#/admin/profile"
+      "#/admin/support", "#/admin/orders", "#/admin/disputes", "#/admin/field-kyc", "#/admin/users", "#/admin/profile"
     ],
     navItems: [
-      { id: "nav-support", label: "Support Inbox & SLA", route: "#/admin/support", icon: "nav_support" },
-      { id: "nav-orders", label: "Order History Lookup", route: "#/admin/orders", icon: "nav_orders" },
-      { id: "nav-disputes", label: "Dispute Queue", route: "#/admin/disputes", icon: "nav_disputes" },
+      { id: "nav-support", label: "Support Inbox & SLA", labelKey: "nav_support", route: "#/admin/support", icon: "nav_support" },
+      { id: "nav-partner-calls", label: "Partner Call Verification", labelKey: "nav_partner_calls", route: "#/admin/field-kyc", icon: "nav_kyc" },
+      { id: "nav-orders", label: "Order History Lookup", labelKey: "nav_orders", route: "#/admin/orders", icon: "nav_orders" },
+      { id: "nav-disputes", label: "Dispute Queue", labelKey: "nav_disputes", route: "#/admin/disputes", icon: "nav_disputes" },
     ]
   },
 
@@ -112,8 +121,8 @@ const ROLES_DEFINITION = {
       "#/admin/quality", "#/admin/profile"
     ],
     navItems: [
-      { id: "nav-quality", label: "Scanner Oversight (HITL)", route: "#/admin/quality", icon: "nav_quality" },
-      { id: "nav-catalogue", label: "Crop & Grading Rules", route: "#/admin/quality?tab=catalogue", icon: "nav_catalogue" },
+      { id: "nav-quality", label: "Scanner Oversight (HITL)", labelKey: "nav_quality", route: "#/admin/quality", icon: "nav_quality" },
+      { id: "nav-catalogue", label: "Crop & Grading Rules", labelKey: "nav_catalogue", route: "#/admin/quality?tab=catalogue", icon: "nav_catalogue" },
     ]
   },
 
@@ -134,8 +143,8 @@ const ROLES_DEFINITION = {
       "#/admin/finance", "#/admin/profile"
     ],
     navItems: [
-      { id: "nav-finance", label: "Wallet & Payouts Ledger", route: "#/admin/finance", icon: "nav_finance" },
-      { id: "nav-settlements", label: "Reconciliation & GST", route: "#/admin/finance?tab=reconciliation", icon: "nav_finance" },
+      { id: "nav-finance", label: "Wallet & Payouts Ledger", labelKey: "nav_finance", route: "#/admin/finance", icon: "nav_finance" },
+      { id: "nav-settlements", label: "Reconciliation & GST", labelKey: "nav_reconciliation", route: "#/admin/finance?tab=reconciliation", icon: "nav_finance" },
     ]
   },
 
@@ -150,27 +159,27 @@ const ROLES_DEFINITION = {
     descriptionTa: "நேரடி KYC சரிபார்ப்பு, பட்டா ஆவண ஆய்வு, வாகன பதிவு & நில வரைபட குறியீடு.",
     descriptionHi: "जमीनी केवाईसी सत्यापन, भूमि पट्टा दस्तावेज, वाहन आरसी एवं जियो-टैगिंग।",
     permissions: [
-      "view_field_kyc", "approve_kyc", "reject_kyc", "verify_vehicle"
+      "view_field_kyc", "approve_kyc", "reject_kyc", "request_kyc_correction", "add_kyc_note", "verify_vehicle"
     ],
     allowedRoutes: [
       "#/admin/field-kyc", "#/admin/profile"
     ],
     navItems: [
-      { id: "nav-field-kyc", label: "KYC Verification Desk", route: "#/admin/field-kyc", icon: "nav_kyc" },
-      { id: "nav-field-map", label: "Farm & Vehicle Map", route: "#/admin/field-kyc?tab=map", icon: "nav_fleet" },
+      { id: "nav-field-kyc", label: "Verification Centre", labelKey: "nav_verification_centre", route: "#/admin/field-kyc", icon: "nav_kyc" },
+      { id: "nav-field-map", label: "Farm & Vehicle Map", labelKey: "nav_field_map", route: "#/admin/field-kyc?tab=map", icon: "nav_fleet" },
     ]
   }
 };
 
 const STAFF_PROFILES = {
   super_admin: {
-    name: "Directorate Officer",
+    name: "Harish.R, Founder",
     title: "KisanAI Central Node",
     dept: "Central Governance & Directorate",
-    email: "directorate@kisanai.in",
-    phone: "+91 94421 00001",
+    email: "founder@kisanai.com",
+    phone: "Protected",
     empId: "EMP-HQ-001",
-    sessionStarted: "Today, 08:30 AM",
+    sessionStarted: "Active Session",
     accessLevel: "Tier 1 — Full System Administration"
   },
   ops_manager: {
@@ -275,6 +284,41 @@ class KisanRoleStore {
     return roleDef.allowedRoutes.some(r => base.startsWith(r));
   }
 
+  syncSecurityMode(backendHealth, authenticatedRole = null) {
+    const isReal = backendHealth && (backendHealth.data_mode === "real" || backendHealth.demo_open === false);
+    ROLE_SWITCHER_CONFIG.MODE = isReal ? "off" : "open";
+    if (isReal && authenticatedRole && ROLES_DEFINITION[authenticatedRole] && this.currentRole !== authenticatedRole) {
+      this.currentRole = authenticatedRole;
+      localStorage.setItem(ROLE_SWITCHER_CONFIG.STORAGE_KEY, authenticatedRole);
+      this.listeners.forEach(fn => fn(authenticatedRole, null));
+    }
+    return ROLE_SWITCHER_CONFIG.MODE;
+  }
+
+  canActOnVerification(applicantRole, actionName) {
+    const r = String(applicantRole || "").toLowerCase();
+    const act = String(actionName || "").toUpperCase();
+    const role = this.currentRole;
+
+    if (act === "ADD_NOTE" || act === "UNDER_REVIEW") {
+      return ["super_admin", "ops_manager", "field_officer", "support_agent"].includes(role);
+    }
+    if (act === "SUPPORT_CALL") {
+      return (r === "partner" || r === "delivery_partner") &&
+        ["super_admin", "ops_manager", "support_agent"].includes(role);
+    }
+    if (act === "ASSIGN_REVIEWER" || act === "SUSPEND" || act === "ACTIVATE") {
+      return ["super_admin", "ops_manager"].includes(role);
+    }
+    if (["APPROVE", "REJECT", "CORRECTION_REQUIRED"].includes(act)) {
+      if (role === "super_admin") return true;
+      if (role === "field_officer") return r === "farmer";
+      if (role === "ops_manager") return r === "buyer" || r === "partner" || r === "delivery_partner";
+      return false;
+    }
+    return false;
+  }
+
   switchRole(newRoleId, reason = "User selected from dropdown") {
     if (!ROLES_DEFINITION[newRoleId]) {
       console.error(`Invalid role: ${newRoleId}`);
@@ -282,7 +326,7 @@ class KisanRoleStore {
     }
 
     if (ROLE_SWITCHER_CONFIG.MODE === "off") {
-      alert("Role switcher is disabled in production mode.");
+      console.warn("Role switcher is locked in production/real mode.");
       return false;
     }
     if (ROLE_SWITCHER_CONFIG.MODE === "head-only" && this.currentRole !== "super_admin") {

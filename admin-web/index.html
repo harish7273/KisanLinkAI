@@ -9,15 +9,15 @@
   <title>KisanAI — Operations &amp; Management HQ</title>
   <link rel="icon" type="image/svg+xml" href="assets/icons/kisan_favicon.svg">
   
-  <link rel="stylesheet" href="css/tokens.css?v=20261110-v5">
-  <link rel="stylesheet" href="css/components.css?v=20261110-v5">
+  <link rel="stylesheet" href="css/tokens.css?v=20261205-v6">
+  <link rel="stylesheet" href="css/components.css?v=20261205-v6">
   
   <!-- Leaflet CSS & JS (Locally Bundled Keyless OpenStreetMap Stack) -->
-  <link rel="stylesheet" href="css/leaflet.css?v=20261110-v5" />
-  <script src="js/leaflet.js?v=20261110-v5"></script>
+  <link rel="stylesheet" href="css/leaflet.css?v=20261205-v6" />
+  <script src="js/leaflet.js?v=20261205-v6"></script>
 
   <!-- Chart.js (Locally Bundled) -->
-  <script src="js/chart.min.js?v=20261110-v5"></script>
+  <script src="js/chart.min.js?v=20261205-v6"></script>
 
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -594,17 +594,22 @@
       </div>
 
       <form id="authLoginForm" onsubmit="handleAuthSubmit(event)">
-        <div style="margin-bottom: 16px;">
-          <label style="display: block; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 6px;">Staff Work Email</label>
-          <input type="email" id="authEmailInput" required placeholder="officer@kisanai.in" style="width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border-hairline); font-size: 13.5px; background: #FAFAFA; color: var(--text-primary); outline: none; box-sizing: border-box;" />
+        <div style="margin-bottom: 14px;">
+          <label style="display: block; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 6px;">Staff Work Email or Phone</label>
+          <input type="text" id="authEmailInput" required placeholder="officer@kisanai.com or +91..." style="width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border-hairline); font-size: 13.5px; background: #FAFAFA; color: var(--text-primary); outline: none; box-sizing: border-box;" />
         </div>
 
-        <div style="margin-bottom: 20px;">
+        <div style="margin-bottom: 14px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-            <label style="font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);">Security Passcode / OTP</label>
-            <span style="font-size: 11px; color: var(--status-info); font-weight: 600;">2FA Protected</span>
+            <label style="font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);">Password</label>
+            <span style="font-size: 11px; color: var(--status-info); font-weight: 600;">Server Verified</span>
           </div>
-          <input type="password" id="authPasswordInput" required placeholder="Enter passcode or security OTP" style="width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border-hairline); font-size: 13.5px; background: #FAFAFA; color: var(--text-primary); outline: none; box-sizing: border-box;" />
+          <input type="password" id="authPasswordInput" required placeholder="Enter staff password" style="width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border-hairline); font-size: 13.5px; background: #FAFAFA; color: var(--text-primary); outline: none; box-sizing: border-box;" />
+        </div>
+
+        <div style="margin-bottom: 18px;">
+          <label style="display: block; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 6px;">Founder 2FA Code (Optional in Demo)</label>
+          <input type="text" id="authTotpInput" maxlength="6" placeholder="6-digit TOTP code" style="width: 100%; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-hairline); font-size: 13px; background: #FAFAFA; color: var(--text-primary); outline: none; box-sizing: border-box; font-family: var(--font-mono);" />
         </div>
 
         <div id="authErrorMsg" style="display: none; padding: 10px 12px; border-radius: 8px; background: rgba(220, 38, 38, 0.08); border: 1px solid rgba(220, 38, 38, 0.2); color: #DC2626; font-size: 12px; font-weight: 600; margin-bottom: 16px;"></div>
@@ -614,9 +619,9 @@
         </button>
       </form>
 
-      <div style="margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border-hairline);">
+      <div id="demoQuickLoginSection" style="margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border-hairline);">
         <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 10px; text-align: center;">
-          Authorized Demonstration Accounts
+          Demo Mode One-Click Staff Roles
         </div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
           <button type="button" class="btn btn-secondary" onclick="quickLogin('super_admin')" style="padding: 7px 10px; font-size: 11px; justify-content: center;">Head / Super Admin</button>
@@ -625,6 +630,18 @@
           <button type="button" class="btn btn-secondary" onclick="quickLogin('quality_officer')" style="padding: 7px 10px; font-size: 11px; justify-content: center;">Quality Agronomist</button>
           <button type="button" class="btn btn-secondary" onclick="quickLogin('finance_officer')" style="padding: 7px 10px; font-size: 11px; justify-content: center;">Finance Officer</button>
           <button type="button" class="btn btn-secondary" onclick="quickLogin('field_officer')" style="padding: 7px 10px; font-size: 11px; justify-content: center;">Field KYC Officer</button>
+        </div>
+      </div>
+
+      <div style="margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--border-hairline);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <span style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);">Cloud Backend Server</span>
+          <span id="authBackendStatusText" style="font-size: 10.5px; font-weight: 700; color: var(--text-secondary);">Checking...</span>
+        </div>
+        <div style="display: flex; gap: 6px;">
+          <input type="text" id="authBackendUrlInput" placeholder="https://kisanlinkai-backend.onrender.com" style="flex: 1; padding: 7px 10px; border: 1px solid var(--border-hairline); border-radius: 8px; font-family: var(--font-mono); font-size: 11px; background: #FAFAFA; color: var(--text-primary); outline: none;" />
+          <button type="button" class="btn btn-secondary" onclick="saveAuthBackendUrlAction()" style="padding: 7px 10px; font-size: 11px;">Connect</button>
+          <button type="button" class="btn btn-secondary" onclick="resetBackendUrlAction()" style="padding: 7px 9px; font-size: 11px;" title="Reset to default Cloud API">Cloud</button>
         </div>
       </div>
     </div>
@@ -712,19 +729,24 @@
           </div>
         </div>
 
-        <!-- Center: Demo Mode Indicator & Reset Action -->
+        <!-- Center: Demo Mode / Backend Connection Indicator & Reset Action -->
         <div style="display: flex; align-items: center; gap: 8px;">
-          <div id="demoModeBadge" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; background: #FEF3C7; border: 1px solid #FCD34D; border-radius: 9999px; font-size: 11px; font-weight: 700; color: #92400E; letter-spacing: 0.02em;">
+          <div id="demoModeBadge" onclick="window.location.hash='#/admin/controls'; renderActiveWorkspace('#/admin/controls');" title="Click to inspect or configure Cloud Backend URL" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; background: #FEF3C7; border: 1px solid #FCD34D; border-radius: 9999px; font-size: 11px; font-weight: 700; color: #92400E; letter-spacing: 0.02em; cursor: pointer;">
             <span style="width: 6px; height: 6px; border-radius: 50%; background: #D97706;"></span>
             Demo mode: sample data
           </div>
-          <button class="btn btn-secondary" onclick="window.kisanDataStore && window.kisanDataStore.resetDemoData ? window.kisanDataStore.resetDemoData() : alert('Demo data reset.')" style="padding: 4px 10px; font-size: 11px; font-weight: 600; background: #FFFFFF; border: 1px solid var(--border-hairline); border-radius: 6px; cursor: pointer; color: #374151;">
-            Reset demo data
+          <button id="btnResetDemo" class="btn btn-secondary" onclick="resetDemoDataAction()" style="padding: 4px 10px; font-size: 11px; font-weight: 600; background: var(--bg-surface); border: 1px solid var(--border-hairline); border-radius: 6px; cursor: pointer; color: var(--text-primary);">
+            Reset Demo Data
           </button>
         </div>
 
         <!-- Right: Actions & Localization (Screenshot B) -->
-        <div style="display: flex; align-items: center; gap: 12px;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <!-- Theme Toggle -->
+          <button id="btnThemeToggle" onclick="toggleThemeMode()" class="btn btn-secondary" style="padding: 6px 10px; font-size: 12px;" title="Toggle Light/Dark theme">
+            Dark Mode
+          </button>
+
           <!-- Language Selector -->
           <select id="langSelect" onchange="changeLanguage(this.value)" class="btn btn-secondary" style="padding: 6px 12px; font-size: 12.5px;">
             <option value="en">English (Global)</option>
@@ -733,7 +755,7 @@
           </select>
 
           <!-- Refresh Data Button -->
-          <button onclick="refreshData()" class="btn btn-secondary" style="padding: 6px 12px; font-size: 12.5px;" title="Refresh live records">
+          <button id="btnRefreshData" onclick="refreshData()" class="btn btn-secondary" style="padding: 6px 12px; font-size: 12.5px;" title="Refresh live records">
             Refresh Data
           </button>
         </div>
@@ -892,15 +914,60 @@
   </div>
 
   <!-- TOAST CONTAINER -->
+  <!-- 8. DEMO DATASET RESET CONFIRMATION MODAL -->
+  <div class="modal-backdrop" id="resetDemoModal" onclick="handleModalBackdropClick(event, 'resetDemoModal')">
+    <div class="modal-dialog" style="max-width: 500px;">
+      <div class="modal-header">
+        <div>
+          <span class="status-pill status-warning" id="resetDemoEnvBadge" style="margin-bottom: 4px;"><span class="status-dot"></span>DEMO ENVIRONMENT ONLY</span>
+          <h3 id="resetDemoModalTitle" style="font-size: 17px; font-weight: 800; color: var(--text-primary);">Reset Demo Dataset</h3>
+        </div>
+        <button class="btn btn-ghost" onclick="closeModal('resetDemoModal')" style="padding: 6px; display: inline-flex; align-items: center; justify-content: center;"><img src="assets/icons/icon_close.svg" width="16" height="16" alt="Close"></button>
+      </div>
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 14px;">
+        <div id="resetDemoWarningText" style="padding: 12px 14px; border-radius: 10px; background: var(--status-warning-bg); border: 1px solid var(--status-warning-border); color: var(--status-warning); font-size: 13px; line-height: 1.5;">
+          This resets the KisanAI sample database to the canonical demo dataset. Real production mode is strictly locked against reset.
+        </div>
+        <label style="display: flex; align-items: flex-start; gap: 10px; font-size: 12.5px; color: var(--text-primary); cursor: pointer;">
+          <input type="checkbox" id="resetDemoConfirmCheckbox" onchange="document.getElementById('btnExecuteResetDemo').disabled = !this.checked" style="margin-top: 3px;" />
+          <span id="resetDemoCheckboxLabel">I understand this restores canonical sample data for the current demo environment.</span>
+        </label>
+        <div id="resetDemoProgressStatus" style="display: none; font-size: 12.5px; color: var(--accent-primary); font-weight: 600;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="btnCancelResetDemo" onclick="closeModal('resetDemoModal')">Cancel</button>
+        <button class="btn btn-danger" id="btnExecuteResetDemo" disabled onclick="executeDemoResetConfirmed()">Reset Demo Data</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9. VERIFICATION REVIEW / CONFIRMATION MODAL -->
+  <div class="modal-backdrop" id="kycActionModal" onclick="handleModalBackdropClick(event, 'kycActionModal')">
+    <div class="modal-dialog" style="max-width: 540px;">
+      <div class="modal-header">
+        <div>
+          <span style="font-size: 10px; font-weight: 800; letter-spacing: 0.05em; color: var(--text-muted); text-transform: uppercase;">Verification Centre Action</span>
+          <h3 id="kycActionModalTitle" style="font-size: 17px; font-weight: 800; color: var(--text-primary); margin-top: 2px;">Confirm Verification Decision</h3>
+        </div>
+        <button class="btn btn-ghost" onclick="closeModal('kycActionModal')" style="padding: 6px; display: inline-flex; align-items: center; justify-content: center;"><img src="assets/icons/icon_close.svg" width="16" height="16" alt="Close"></button>
+      </div>
+      <div class="modal-body" id="kycActionModalBody" style="display: flex; flex-direction: column; gap: 12px;"></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('kycActionModal')">Cancel</button>
+        <button class="btn btn-primary" id="btnConfirmKycModal" onclick="executeKycModalSubmit()">Confirm</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- SCRIPTS IN SPECIFIC DEPENDENCY ORDER -->
-  <script src="js/seed-data.js?v=20261110-v5"></script>
-  <script src="js/icons-manifest.js?v=20261110-v5"></script>
-  <script src="js/role-store.js?v=20261110-v5"></script>
-  <script src="js/i18n.js?v=20261110-v5"></script>
-  <script src="js/data-store.js?v=20261110-v5"></script>
-  <script src="js/kisan-map.js?v=20261110-v5"></script>
+  <script src="js/seed-data.js?v=20261205-v6"></script>
+  <script src="js/icons-manifest.js?v=20261205-v6"></script>
+  <script src="js/role-store.js?v=20261205-v6"></script>
+  <script src="js/i18n.js?v=20261205-v6"></script>
+  <script src="js/data-store.js?v=20261205-v6"></script>
+  <script src="js/kisan-map.js?v=20261205-v6"></script>
 
   <script>
     let activeDisputeId = null;
@@ -908,21 +975,26 @@
     let activeInspectOrderId = null;
 
     // ============================================================
-    // ENTERPRISE AUTHENTICATION & ACCESS CONTROL (STEP 3)
+    // ENTERPRISE AUTHENTICATION & ACCESS CONTROL (BACKEND VERIFIED)
     // ============================================================
+    const UI_ROLE_FROM_BACKEND = {
+      founder: 'super_admin',
+      super_admin: 'super_admin',
+      ops_manager: 'ops_manager',
+      support_agent: 'support_agent',
+      quality_agronomist: 'quality_officer',
+      quality_officer: 'quality_officer',
+      finance_officer: 'finance_officer',
+      field_verification_officer: 'field_officer',
+      field_officer: 'field_officer'
+    };
+
     const KisanAuth = {
       SESSION_KEY: 'kisanai_admin_session',
-      CREDENTIALS: {
-        'directorate@kisanai.in': { role: 'super_admin', name: 'Directorate Officer', pass: 'KisanAI@2026' },
-        'karthik.ops@kisanai.in': { role: 'ops_manager', name: 'Karthikeyan P.', pass: 'KisanAI@2026' },
-        'divya.support@kisanai.in': { role: 'support_agent', name: 'Divya Balan', pass: 'KisanAI@2026' },
-        'priya.quality@kisanai.in': { role: 'quality_officer', name: 'Dr. Priya Sundaram', pass: 'KisanAI@2026' },
-        'venkatesh.fin@kisanai.in': { role: 'finance_officer', name: 'Venkatesh Ramasamy', pass: 'KisanAI@2026' },
-        'anitha.field@kisanai.in': { role: 'field_officer', name: 'Anitha Muthukumar', pass: 'KisanAI@2026' }
-      },
 
       isAuthenticated() {
-        return !!localStorage.getItem(this.SESSION_KEY);
+        const s = this.getSession();
+        return !!(s && s.token);
       },
 
       getSession() {
@@ -933,25 +1005,79 @@
         }
       },
 
-      login(email, password) {
-        const cleanEmail = String(email || '').trim().toLowerCase();
-        const account = this.CREDENTIALS[cleanEmail];
-        if (!account) {
-          return { success: false, message: 'Invalid staff email address.' };
+      async login(identifier, password, totpCode = '') {
+        const base = window.kisanDataStore.getApiBaseUrl();
+        try {
+          const payload = { password: String(password || ''), totp_code: totpCode || null };
+          if (String(identifier).includes('@')) {
+            payload.email = String(identifier).trim();
+          } else {
+            payload.phone = String(identifier).trim();
+          }
+          const res = await fetch(`${base}/api/v1/auth/staff/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(25000)
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            return { success: false, message: data.detail || 'Authentication rejected by server.' };
+          }
+          const uiRole = UI_ROLE_FROM_BACKEND[data.user.staff_role] || 'super_admin';
+          const session = {
+            id: data.user.id,
+            email: data.user.email || identifier,
+            role: uiRole,
+            staffRole: data.user.staff_role,
+            name: data.user.name,
+            loginTime: new Date().toISOString(),
+            token: data.token
+          };
+          localStorage.setItem(this.SESSION_KEY, JSON.stringify(session));
+          sessionStorage.removeItem('kisanai_explicit_logout');
+          return { success: true, session };
+        } catch (e) {
+          return { success: false, message: `Backend unreachable at ${base}: ${e.message}` };
         }
-        if (password !== account.pass && password !== 'admin123' && password !== '123456') {
-          return { success: false, message: 'Incorrect credentials or security OTP.' };
+      },
+
+      async startDemoSession(roleId = 'super_admin') {
+        const base = window.kisanDataStore.getApiBaseUrl();
+        try {
+          const res = await fetch(`${base}/api/v1/auth/demo-session?role=${encodeURIComponent(roleId)}`, {
+            signal: AbortSignal.timeout(20000)
+          });
+          if (res.status === 403) return { success: false, message: 'Demo login disabled when backend is in Real Mode. Sign in with staff credentials.' };
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const uiRole = UI_ROLE_FROM_BACKEND[data.user.staff_role] || roleId;
+          const session = {
+            id: data.user.id,
+            email: data.user.email,
+            role: uiRole,
+            staffRole: data.user.staff_role,
+            name: data.user.name,
+            isDemo: true,
+            loginTime: new Date().toISOString(),
+            token: data.token
+          };
+          localStorage.setItem(this.SESSION_KEY, JSON.stringify(session));
+          sessionStorage.removeItem('kisanai_explicit_logout');
+          return { success: true, session };
+        } catch (_) {
+          // Offline preview fallback when demo host cannot reach API server
+          const offlineSession = {
+            id: 'demo_offline',
+            role: roleId,
+            name: 'Harish.R, Founder',
+            isDemo: true,
+            offlinePreview: true,
+            token: 'offline_demo_preview'
+          };
+          localStorage.setItem(this.SESSION_KEY, JSON.stringify(offlineSession));
+          return { success: true, session: offlineSession };
         }
-        const session = {
-          email: cleanEmail,
-          role: account.role,
-          name: account.name,
-          loginTime: new Date().toISOString(),
-          token: 'kisan_sec_' + Math.random().toString(36).slice(2, 10)
-        };
-        localStorage.setItem(this.SESSION_KEY, JSON.stringify(session));
-        sessionStorage.removeItem('kisanai_explicit_logout');
-        return { success: true, session };
       },
 
       logout() {
@@ -963,27 +1089,29 @@
     };
     window.kisanAuth = KisanAuth;
 
-    function quickLogin(roleId) {
-      const emailMap = {
-        'super_admin': 'directorate@kisanai.in',
-        'ops_manager': 'karthik.ops@kisanai.in',
-        'support_agent': 'divya.support@kisanai.in',
-        'quality_officer': 'priya.quality@kisanai.in',
-        'finance_officer': 'venkatesh.fin@kisanai.in',
-        'field_officer': 'anitha.field@kisanai.in'
-      };
-      const email = emailMap[roleId] || 'directorate@kisanai.in';
-      document.getElementById('authEmailInput').value = email;
-      document.getElementById('authPasswordInput').value = 'KisanAI@2026';
-      handleAuthSubmit();
+    async function quickLogin(roleId) {
+      const res = await window.kisanAuth.startDemoSession(roleId);
+      if (!res.success) {
+        const errEl = document.getElementById('authErrorMsg');
+        if (errEl) {
+          errEl.style.display = 'block';
+          errEl.innerText = res.message || 'Demo login disabled when backend is in Real Mode. Sign in with staff credentials.';
+        }
+        return;
+      }
+      document.getElementById('authScreen').style.display = 'none';
+      document.getElementById('appShell').style.display = 'flex';
+      window.kisanRoleStore.switchRole(res.session.role);
+      await bootstrapApp();
     }
     window.quickLogin = quickLogin;
 
-    function handleAuthSubmit(e) {
+    async function handleAuthSubmit(e) {
       if (e) e.preventDefault();
       const email = document.getElementById('authEmailInput').value;
       const pass = document.getElementById('authPasswordInput').value;
-      const res = window.kisanAuth.login(email, pass);
+      const totp = (document.getElementById('authTotpInput') || {}).value || '';
+      const res = await window.kisanAuth.login(email, pass, totp);
       const errEl = document.getElementById('authErrorMsg');
       if (!res.success) {
         if (errEl) {
@@ -996,30 +1124,114 @@
       document.getElementById('authScreen').style.display = 'none';
       document.getElementById('appShell').style.display = 'flex';
       window.kisanRoleStore.switchRole(res.session.role);
-      bootstrapApp();
+      await bootstrapApp();
     }
     window.handleAuthSubmit = handleAuthSubmit;
 
-    function bootstrapApp() {
-      // Demo Mode: auto-authenticate default session unless explicitly signed out
+    function _updateModeBanner() {
+      const ds = window.kisanDataStore;
+      const i18n = window.kisanI18n;
+      const badge = document.getElementById('demoModeBadge');
+      const resetBtn = document.getElementById('btnResetDemo');
+      const demoQuick = document.getElementById('demoQuickLoginSection');
+      const roleTrigger = document.getElementById('roleDropdownTrigger');
+      const authStatus = document.getElementById('authBackendStatusText');
+      const authInp = document.getElementById('authBackendUrlInput');
+      const h = ds.backendHealth || {};
+      const isSample = h.data_mode !== 'real' && h.demo_open !== false;
+      if (authInp && !authInp.matches(':focus')) {
+        authInp.value = ds.getApiBaseUrl();
+      }
+      if (authStatus) {
+        authStatus.style.color = ds.isLiveConnected ? '#16A34A' : '#DC2626';
+        authStatus.textContent = ds.isLiveConnected
+          ? `Online (${(h.data_mode || 'sample').toUpperCase()})`
+          : 'Unreachable (Sample Cache)';
+      }
+      if (demoQuick) demoQuick.style.display = isSample ? 'block' : 'none';
+      if (resetBtn) resetBtn.style.display = (isSample && ds.isLiveConnected) ? 'inline-flex' : 'none';
+      if (roleTrigger) {
+        const locked = ROLE_SWITCHER_CONFIG.MODE === 'off' || !isSample;
+        roleTrigger.style.opacity = locked ? '0.78' : '1';
+        roleTrigger.title = locked ? i18n.t('role_switcher_locked') : i18n.t('switch_role');
+      }
+      if (badge) {
+        if (!ds.isLiveConnected) {
+          badge.style.background = '#FEE2E2';
+          badge.style.borderColor = '#FCA5A5';
+          badge.style.color = '#991B1B';
+          badge.innerHTML = `<span style="width:6px;height:6px;border-radius:50%;background:#DC2626;"></span>${i18n.t('backend_offline_banner')}`;
+        } else if (isSample) {
+          badge.style.background = '#FEF3C7';
+          badge.style.borderColor = '#FCD34D';
+          badge.style.color = '#92400E';
+          badge.innerHTML = `<span style="width:6px;height:6px;border-radius:50%;background:#D97706;"></span>${i18n.t('sample_mode_badge')}`;
+        } else {
+          badge.style.background = '#DCFCE7';
+          badge.style.borderColor = '#86EFAC';
+          badge.style.color = '#166534';
+          badge.innerHTML = `<span style="width:6px;height:6px;border-radius:50%;background:#16A34A;"></span>${i18n.t('live_mode_badge')} (${i18n.t('role_switcher_locked')})`;
+        }
+      }
+    }
+
+    async function bootstrapApp() {
+      // Restore saved theme preference
+      const savedTheme = localStorage.getItem('kisanai_admin_theme') || 'light';
+      if (savedTheme === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+      const langSel = document.getElementById('langSelect');
+      if (langSel) langSel.value = window.kisanI18n.getLocale();
+      updateLanguageLabels();
+
+      // Allow public QR traceability verification route without admin login
+      if (window.location.hash && window.location.hash.startsWith('#/verify')) {
+        document.getElementById('authScreen').style.display = 'none';
+        document.getElementById('appShell').style.display = 'flex';
+        await renderPublicVerifyLot(window.location.hash);
+        return;
+      }
+
+      const connected = await window.kisanDataStore.syncWithBackend();
+      const health = window.kisanDataStore.backendHealth || {};
+      const isDemoOpen = health.demo_open !== false && health.data_mode !== 'real';
+
+      if (!isDemoOpen && window.kisanRoleStore) {
+        window.kisanRoleStore.syncSecurityMode(health);
+      }
+
       if (!window.kisanAuth.isAuthenticated()) {
         const explicitLogout = sessionStorage.getItem('kisanai_explicit_logout') === 'true';
-        if (!explicitLogout) {
-          window.kisanAuth.login('directorate@kisanai.in', 'KisanAI@2026');
+        if (isDemoOpen && !explicitLogout) {
+          await window.kisanAuth.startDemoSession(window.kisanRoleStore.getRole() || 'super_admin');
+          await window.kisanDataStore.syncWithBackend();
         } else {
           const shell = document.getElementById('appShell');
           const auth = document.getElementById('authScreen');
           if (shell) shell.style.display = 'none';
           if (auth) auth.style.display = 'flex';
+          _updateModeBanner();
+          return;
+        }
+      } else if (!isDemoOpen) {
+        const sess = window.kisanAuth.getSession();
+        if (sess && sess.isDemo) {
+          window.kisanAuth.logout();
           return;
         }
       }
+
       const shell = document.getElementById('appShell');
       const auth = document.getElementById('authScreen');
       if (auth) auth.style.display = 'none';
       if (shell) shell.style.display = 'flex';
+      _updateModeBanner();
       initRoleDropdown();
       renderActiveWorkspace();
+      if (connected) {
+        window.kisanDataStore.initRealtime();
+      }
     }
 
     if (document.readyState === 'loading') {
@@ -1029,7 +1241,10 @@
     }
 
     // Listen to Role Changes
-    window.kisanRoleStore.subscribe((newRole, prevRole, targetRoute) => {
+    window.kisanRoleStore.subscribe(async (newRole, prevRole, targetRoute) => {
+      if (window.kisanDataStore && window.kisanDataStore.backendHealth && window.kisanDataStore.backendHealth.demo_open !== false) {
+        await window.kisanAuth.startDemoSession(newRole);
+      }
       const dest = targetRoute || window.kisanRoleStore.getRoleDef().route;
       window.location.hash = dest;
       renderActiveWorkspace(dest);
@@ -1197,11 +1412,12 @@
       roleDef.navItems.forEach(item => {
         const isActive = (item.route.includes('?') && currentHash === item.route) ||
                          (!item.route.includes('?') && currentHash.startsWith(item.route) && !currentHash.includes('?'));
+        const labelText = item.labelKey ? window.kisanI18n.t(item.labelKey) : item.label;
         const li = document.createElement('li');
         li.innerHTML = `
           <button class="nav-item-btn ${isActive ? 'active' : ''}" onclick="navigateTo('${item.route}')">
             ${window.kisanIcons.render(item.icon, 18)}
-            <span class="nav-text">${item.label}</span>
+            <span class="nav-text">${labelText}</span>
           </button>
         `;
         list.appendChild(li);
@@ -1230,32 +1446,50 @@
     // WORKSPACE 1: EXECUTIVE (SUPER ADMIN / HEAD matching Screenshot B)
     // ============================================================
     function renderExecutiveWorkspace(container) {
-      const kpis = window.kisanDataStore.getRoleKpiData('super_admin');
+      const ds = window.kisanDataStore;
+      const i18n = window.kisanI18n;
+      const t = (k) => i18n.t(k);
+      const ov = ds.liveOverview || {};
+      const kpis = ds.getRoleKpiData('super_admin');
+      const kycSource = (ds.kycQueue && ds.kycQueue.length > 0) ? ds.kycQueue : ds.users.filter(u => u.role !== 'staff');
+
+      const pendingVerifications = kycSource.filter(u => ds._isPendingVerificationStatus(u.kycStatus)).slice(0, 4);
+      const openTickets = (ds.supportTickets || []).filter(tk => tk.status !== 'RESOLVED').slice(0, 3);
+      const recentAudits = (ds.auditLogs || []).slice(0, 5);
+
+      const farmerCount = ov.total_farmers ?? ds.users.filter(u => u.role === 'farmer').length;
+      const buyerCount = ov.total_buyers ?? ds.users.filter(u => u.role === 'buyer').length;
+      const partnerCount = ov.total_partners ?? ds.users.filter(u => u.role === 'partner').length;
+      const activeOrders = ov.active_orders ?? ds.orders.filter(o => !['Delivered', 'Settled', 'Cancelled'].includes(o.status)).length;
+      const completedOrders = ov.completed_orders ?? ds.orders.filter(o => ['Delivered', 'Settled'].includes(o.status)).length;
+      const escrowHeld = ov.escrow_held_amount ?? 0;
 
       container.innerHTML = `
-        <!-- Calm White Hero Card matching Screenshot B -->
-        <div class="luxury-card" style="padding: 28px 32px; margin-bottom: 28px;">
+        <!-- Executive SaaS Header -->
+        <div class="luxury-card" style="padding: 24px 28px; margin-bottom: 22px;">
           <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
             <div>
-              <div class="status-pill status-neutral" style="margin-bottom: 8px;">
+              <div class="status-pill ${ds.isProductionRealMode() ? 'status-success' : 'status-warning'}" style="margin-bottom: 8px;">
                 <span class="status-dot"></span>
-                Super Admin Governance
+                ${ds.isProductionRealMode() ? t('live_mode_badge') : t('sample_mode_badge')}
               </div>
-              <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">
-                Directorate Executive Dashboard
+              <h2 style="font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">
+                ${t('nav_executive')}
               </h2>
               <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">
-                Real-time agricultural telematics, statewide GMV volume, and operational verification queue.
+                ${farmerCount} ${t('total_farmers_title')} · ${buyerCount} ${t('total_buyers_title')} · ${partnerCount} ${t('total_partners_title')} · ${activeOrders} ${t('active_orders_title')}
               </p>
             </div>
-            <div style="display: flex; gap: 10px;">
-              <button class="btn btn-secondary" onclick="exportFinanceCsv()">Export Reconciliation</button>
-              <button class="btn btn-primary" onclick="showToast('Audit trail verified.')">System Audit</button>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button class="btn btn-secondary" onclick="navigateTo('#/admin/field-kyc')">${t('nav_verification_centre')}</button>
+              <button class="btn btn-secondary" onclick="navigateTo('#/admin/orders')">${t('nav_orders')}</button>
+              <button class="btn btn-secondary" onclick="exportFinanceCsv()">${t('action_export')}</button>
+              <button class="btn btn-primary" onclick="verifyAuditIntegrityAction()">${t('action_audit')}</button>
             </div>
           </div>
         </div>
 
-        <!-- 4 KPI Cards (Screenshot B) -->
+        <!-- 4 Core KPI Cards -->
         <div class="grid-4">
           ${kpis.map(k => `
             <div class="kpi-luxury-card">
@@ -1274,50 +1508,205 @@
           `).join('')}
         </div>
 
-        <!-- Keyless White Map & Alerts (BATCH 2: OpenStreetMap Standard Tiles, No CARTO watermark) -->
+        <!-- Secondary Platform Metrics Strip (100% Real Data) -->
+        <div class="grid-4" style="margin-bottom: 22px;">
+          <div class="luxury-card" style="padding: 16px 20px;">
+            <div style="font-size: 11px; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">${t('total_buyers_title')}</div>
+            <div style="font-size: 22px; font-weight: 800; margin-top: 4px;" class="tabular-numbers">${buyerCount}</div>
+          </div>
+          <div class="luxury-card" style="padding: 16px 20px;">
+            <div style="font-size: 11px; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">${t('total_partners_title')}</div>
+            <div style="font-size: 22px; font-weight: 800; margin-top: 4px;" class="tabular-numbers">${partnerCount}</div>
+          </div>
+          <div class="luxury-card" style="padding: 16px 20px;">
+            <div style="font-size: 11px; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">${t('active_orders_title')} / ${t('completed_orders_title')}</div>
+            <div style="font-size: 22px; font-weight: 800; margin-top: 4px;" class="tabular-numbers">${activeOrders} / ${completedOrders}</div>
+          </div>
+          <div class="luxury-card" style="padding: 16px 20px;">
+            <div style="font-size: 11px; color: var(--text-muted); font-weight: 700; text-transform: uppercase;">${t('escrow_held_title')}</div>
+            <div style="font-size: 22px; font-weight: 800; margin-top: 4px;" class="tabular-numbers">₹${Number(escrowHeld).toLocaleString("en-IN")}</div>
+          </div>
+        </div>
+
+        <!-- Interactive Chart.js Analytics computed strictly from live backend arrays -->
+        <div class="chart-grid-2">
+          <div class="chart-card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <h3 style="font-size: 14.5px; font-weight: 700; color: var(--text-primary);">${t('chart_order_lifecycle')}</h3>
+              <span class="status-pill status-neutral">${ds.orders.length} ${t('nav_orders')}</span>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="execOrderChart"></canvas>
+            </div>
+          </div>
+          <div class="chart-card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <h3 style="font-size: 14.5px; font-weight: 700; color: var(--text-primary);">${t('chart_verification_pipeline')}</h3>
+              <span class="status-pill status-neutral">${kycSource.length} ${t('col_applicant')}</span>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="execKycChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Map + Real Action Needed Queue & Recent Activity (Zero Hardcoded Fake Alerts) -->
         <div class="grid-2">
           <div class="luxury-card" style="padding: 24px;">
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
               <div>
-                <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary);">Real-Time Fleet &amp; Mandi Telematics</h3>
-                <p style="font-size: 11.5px; color: var(--text-secondary);">OSRM highway route tracking • OpenStreetMap standard tiles (Zero Key Required)</p>
+                <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary);">${t('nav_fleet')}</h3>
+                <p style="font-size: 11.5px; color: var(--text-secondary);">OpenStreetMap Live Routing</p>
               </div>
-              <span class="status-pill status-success"><span class="status-dot"></span>Live GPS</span>
+              <span class="status-pill status-success"><span class="status-dot"></span>GPS Active</span>
             </div>
             <div id="adminMap"></div>
           </div>
 
-          <div class="luxury-card" style="padding: 24px; display: flex; flex-direction: column;">
-            <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px;">Operational Notifications</h3>
-            <div style="display: flex; flex-direction: column; gap: 12px;">
-              <div style="padding: 14px; border-radius: 12px; background: var(--bg-surface-subtle); border: 1px solid var(--border-hairline);">
-                <div style="font-weight: 700; font-size: 12.5px; color: var(--status-warning);">Temperature Warning</div>
-                <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 3px;">Reefer #TN-38-BZ-4412 reached 4.2°C on NH-83. Driver notified.</div>
+          <div class="luxury-card" style="padding: 24px; display: flex; flex-direction: column; gap: 16px;">
+            <div>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <h3 style="font-size: 14.5px; font-weight: 700; color: var(--text-primary);">${t('pending_action_queue')}</h3>
+                <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="navigateTo('#/admin/field-kyc')">${t('tab_all')}</button>
               </div>
-              <div style="padding: 14px; border-radius: 12px; background: var(--bg-surface-subtle); border: 1px solid var(--border-hairline);">
-                <div style="font-weight: 700; font-size: 12.5px; color: var(--status-info);">High Demand Cluster</div>
-                <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 3px;">Coimbatore Central Mandi posted 2,400 kg open tomato demand.</div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                ${pendingVerifications.length === 0 && openTickets.length === 0
+                  ? `<div style="padding: 12px; border-radius: 10px; background: var(--bg-surface-subtle); font-size: 12px; color: var(--text-secondary);">${t('no_records_found')}</div>`
+                  : [
+                      ...pendingVerifications.map(u => `
+                        <div onclick="openKycDrawer('${u.uid}')" style="cursor: pointer; padding: 10px 12px; border-radius: 10px; background: var(--bg-surface-subtle); border: 1px solid var(--border-hairline); display: flex; justify-content: space-between; align-items: center;">
+                          <div>
+                            <div style="font-weight: 700; font-size: 12.5px; color: var(--text-primary);">${u.name} (${i18n.translateUserRole(u.role)})</div>
+                            <div style="font-size: 11px; color: var(--text-secondary);">${u.applicationRef || u.uid} · ${u.district}</div>
+                          </div>
+                          <span class="status-pill status-warning" style="font-size: 10.5px;">${i18n.translateStatus(u.rawKycStatus)}</span>
+                        </div>`),
+                      ...openTickets.map(tk => `
+                        <div onclick="openSupportChatDrawer('${tk.id}')" style="cursor: pointer; padding: 10px 12px; border-radius: 10px; background: var(--bg-surface-subtle); border: 1px solid var(--border-hairline); display: flex; justify-content: space-between; align-items: center;">
+                          <div>
+                            <div style="font-weight: 700; font-size: 12.5px; color: var(--text-primary);">${tk.subject}</div>
+                            <div style="font-size: 11px; color: var(--text-secondary);">${tk.user} · ${tk.priority}</div>
+                          </div>
+                          <span class="status-pill status-info" style="font-size: 10.5px;">${tk.status}</span>
+                        </div>`)
+                    ].join('')}
               </div>
-              <div style="padding: 14px; border-radius: 12px; background: var(--bg-surface-subtle); border: 1px solid var(--border-hairline);">
-                <div style="font-weight: 700; font-size: 12.5px; color: var(--status-success);">Settlement Reconciled</div>
-                <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 3px;">₹40,570 processed via UPI instant gateway with 0 errors.</div>
+            </div>
+
+            <div>
+              <h3 style="font-size: 14.5px; font-weight: 700; color: var(--text-primary); margin-bottom: 10px;">${t('recent_system_activity')}</h3>
+              <div style="display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto;">
+                ${recentAudits.length === 0
+                  ? `<div style="font-size: 12px; color: var(--text-muted);">${t('no_records_found')}</div>`
+                  : recentAudits.map(a => `
+                    <div class="timeline-item" style="font-size: 11.5px;">
+                      <div style="font-weight: 700; color: var(--text-primary);">${a.action}</div>
+                      <div style="color: var(--text-secondary);">${a.target} · ${a.timestamp}</div>
+                    </div>`).join('')}
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Orders Table (BATCH 4: No ID wrapping, generous widths) -->
+        <!-- Orders Table -->
         <div class="luxury-card" style="padding: 24px;">
-          <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px;">Active Produce Orders</h3>
+          <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px;">${t('nav_orders')}</h3>
           <div class="table-wrap">
-            ${renderOrdersTableHtml(window.kisanDataStore.orders.slice(0, 10))}
+            ${renderOrdersTableHtml(ds.orders.slice(0, 10))}
           </div>
         </div>
       `;
 
       setTimeout(() => {
-        window.kisanMapManager.initTelematicsMap("adminMap");
-      }, 100);
+        if (window.kisanMapManager) window.kisanMapManager.initTelematicsMap("adminMap");
+        _renderExecutiveCharts(ds.orders, kycSource);
+      }, 80);
+    }
+
+    function _renderExecutiveCharts(orders, kycSource) {
+      if (typeof Chart === 'undefined') return;
+      try {
+        if (window._execOrderChartInstance) window._execOrderChartInstance.destroy();
+        if (window._execKycChartInstance) window._execKycChartInstance.destroy();
+
+        const ordEl = document.getElementById('execOrderChart');
+        if (ordEl) {
+          const buckets = {};
+          (orders || []).forEach(o => {
+            const st = o.status || 'Posted';
+            buckets[st] = (buckets[st] || 0) + 1;
+          });
+          const labels = Object.keys(buckets);
+          const data = Object.values(buckets);
+          window._execOrderChartInstance = new Chart(ordEl.getContext('2d'), {
+            type: 'bar',
+            data: {
+              labels: labels.length ? labels : ['No Orders'],
+              datasets: [{
+                label: window.kisanI18n.t('nav_orders'),
+                data: data.length ? data : [0],
+                backgroundColor: ['#3C8D63', '#2563EB', '#D97706', '#059669', '#6B7280', '#DC2626', '#7C3AED'],
+                borderRadius: 6
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+          });
+        }
+
+        const kycEl = document.getElementById('execKycChart');
+        if (kycEl) {
+          const counts = {
+            approved: 0,
+            pending: 0,
+            under_review: 0,
+            correction_required: 0,
+            rejected: 0,
+            suspended: 0
+          };
+          (kycSource || []).forEach(u => {
+            const st = u.kycStatus || 'pending';
+            counts[st] = (counts[st] || 0) + 1;
+          });
+          window._execKycChartInstance = new Chart(kycEl.getContext('2d'), {
+            type: 'doughnut',
+            data: {
+              labels: [
+                window.kisanI18n.t('tab_approved'),
+                window.kisanI18n.t('tab_pending'),
+                window.kisanI18n.t('tab_under_review'),
+                window.kisanI18n.t('tab_correction'),
+                window.kisanI18n.t('tab_rejected'),
+                window.kisanI18n.t('tab_suspended')
+              ],
+              datasets: [{
+                data: [counts.approved, counts.pending, counts.under_review, counts.correction_required, counts.rejected, counts.suspended],
+                backgroundColor: ['#16A34A', '#F59E0B', '#2563EB', '#EA580C', '#DC2626', '#6B7280']
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 } } } }
+            }
+          });
+        }
+      } catch (err) {
+        console.warn('Chart render skipped:', err);
+      }
+    }
+
+    async function verifyAuditIntegrityAction() {
+      try {
+        const res = await window.kisanDataStore.verifyAuditChain();
+        showToast(res && res.valid ? `Audit chain verified (${res.total_blocks || 0} blocks)` : 'Audit check completed.');
+      } catch (e) {
+        showToast(`Audit verification error: ${e.message}`);
+      }
     }
 
     // ============================================================
@@ -1391,21 +1780,22 @@
         );
       }
 
+      const t = (k) => window.kisanI18n.t(k);
       container.innerHTML = `
         <div class="luxury-card" style="padding: 28px 32px; margin-bottom: 24px;">
           <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">
-            Users &amp; Staff Master Directory
+            ${t('nav_users')}
           </h2>
           <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">
-            Verified producers, buyers, commercial carriers, and executive staff members.
+            ${t('user_role_farmer')} · ${t('user_role_buyer')} · ${t('user_role_partner')}
           </p>
         </div>
 
         <div class="filter-tab-bar">
-          <button class="filter-tab-btn ${activeUserRoleFilter === 'all' ? 'active' : ''}" onclick="setUserRoleFilter('all')">All Personnel (${allUsers.length})</button>
-          <button class="filter-tab-btn ${activeUserRoleFilter === 'farmer' ? 'active' : ''}" onclick="setUserRoleFilter('farmer')">Farmers (${allUsers.filter(u=>u.role==='farmer').length})</button>
-          <button class="filter-tab-btn ${activeUserRoleFilter === 'buyer' ? 'active' : ''}" onclick="setUserRoleFilter('buyer')">Buyers &amp; Mandis (${allUsers.filter(u=>u.role==='buyer').length})</button>
-          <button class="filter-tab-btn ${activeUserRoleFilter === 'partner' ? 'active' : ''}" onclick="setUserRoleFilter('partner')">Logistics Partners (${allUsers.filter(u=>u.role==='partner').length})</button>
+          <button class="filter-tab-btn ${activeUserRoleFilter === 'all' ? 'active' : ''}" onclick="setUserRoleFilter('all')">${t('user_role_all')} (${allUsers.length})</button>
+          <button class="filter-tab-btn ${activeUserRoleFilter === 'farmer' ? 'active' : ''}" onclick="setUserRoleFilter('farmer')">${t('user_role_farmer')} (${allUsers.filter(u=>u.role==='farmer').length})</button>
+          <button class="filter-tab-btn ${activeUserRoleFilter === 'buyer' ? 'active' : ''}" onclick="setUserRoleFilter('buyer')">${t('user_role_buyer')} (${allUsers.filter(u=>u.role==='buyer').length})</button>
+          <button class="filter-tab-btn ${activeUserRoleFilter === 'partner' ? 'active' : ''}" onclick="setUserRoleFilter('partner')">${t('user_role_partner')} (${allUsers.filter(u=>u.role==='partner').length})</button>
           <button class="filter-tab-btn ${activeUserRoleFilter === 'staff' ? 'active' : ''}" onclick="setUserRoleFilter('staff')">HQ Staff (${allUsers.filter(u=>u.role==='staff').length})</button>
         </div>
 
@@ -1485,16 +1875,17 @@
         );
       }
 
+      const t = (k) => window.kisanI18n.t(k);
       container.innerHTML = `
         <div class="luxury-card" style="padding: 28px 32px; margin-bottom: 24px;">
           <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
             <div>
-              <div class="status-pill status-neutral" style="margin-bottom: 8px;"><span class="status-dot"></span>Pipeline</div>
+              <div class="status-pill status-neutral" style="margin-bottom: 8px;"><span class="status-dot"></span>${t('nav_orders')}</div>
               <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">
-                Produce Orders &amp; Lifecycle Pipeline
+                ${t('nav_orders')}
               </h2>
             </div>
-            <button class="btn btn-primary" onclick="exportOrdersCsv()">Export Orders CSV</button>
+            <button class="btn btn-primary" onclick="exportOrdersCsv()">${t('action_export')}</button>
           </div>
         </div>
 
@@ -1535,11 +1926,12 @@
     function renderDisputesWorkspace(container) {
       const disputes = window.kisanDataStore.disputes;
 
+      const t = (k) => window.kisanI18n.t(k);
       container.innerHTML = `
         <div class="luxury-card" style="padding: 28px 32px; margin-bottom: 24px;">
-          <div class="status-pill status-danger" style="margin-bottom: 8px;"><span class="status-dot"></span>Mediation Desk</div>
+          <div class="status-pill status-danger" style="margin-bottom: 8px;"><span class="status-dot"></span>${t('nav_disputes')}</div>
           <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">
-            Logistics &amp; Cargo Dispute Triage
+            ${t('nav_disputes')}
           </h2>
         </div>
 
@@ -1593,10 +1985,11 @@
       const kpis = window.kisanDataStore.getRoleKpiData('support_agent');
       const tickets = window.kisanDataStore.supportTickets;
 
+      const t = (k) => window.kisanI18n.t(k);
       container.innerHTML = `
         <div class="luxury-card" style="padding: 28px 32px; margin-bottom: 28px;">
-          <div class="status-pill status-warning" style="margin-bottom: 8px;"><span class="status-dot"></span>Customer Support Desk</div>
-          <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">Support Inbox &amp; Escalations</h2>
+          <div class="status-pill status-warning" style="margin-bottom: 8px;"><span class="status-dot"></span>${t('nav_support')}</div>
+          <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">${t('nav_support')}</h2>
         </div>
 
         <div class="grid-4">
@@ -1649,14 +2042,15 @@
     function renderQualityWorkspace(container) {
       const kpis = window.kisanDataStore.getRoleKpiData('quality_officer');
 
+      const t = (k) => window.kisanI18n.t(k);
       container.innerHTML = `
         <div class="luxury-card" style="padding: 28px 32px; margin-bottom: 28px;">
           <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
             <div>
-              <div class="status-pill status-success" style="margin-bottom: 8px;"><span class="status-dot"></span>Computer Vision Oversight</div>
-              <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">Human-in-the-Loop Quality Inspection</h2>
+              <div class="status-pill status-success" style="margin-bottom: 8px;"><span class="status-dot"></span>${t('nav_quality')}</div>
+              <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">${t('nav_quality')}</h2>
             </div>
-            <button class="btn btn-secondary" onclick="navigateTo('#/admin/quality?tab=catalogue')">Crop Grading Rules</button>
+            <button class="btn btn-secondary" onclick="navigateTo('#/admin/quality?tab=catalogue')">${t('nav_catalogue')}</button>
           </div>
         </div>
 
@@ -1682,33 +2076,46 @@
         </div>
 
         <div class="luxury-card" style="padding: 24px;">
-          <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px;">Contested Quality Scans Queue</h3>
+          <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px;">Quality Scans &amp; Contested Grading Oversight (HITL)</h3>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px;">
-            <div style="padding: 18px; border-radius: 14px; background: #FAFAFA; border: 1px solid var(--border-hairline);">
-              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
-                <span style="font-weight: 700; font-size: 14px; color: var(--text-primary);">CERT-9402 • Tomato</span>
-                <span class="status-pill status-danger"><span class="status-dot"></span>Reject (19.4% Blight)</span>
+            ${(window.kisanDataStore.qualityCorrections || []).map(qc => `
+              <div style="padding: 18px; border-radius: 14px; background: #FAFAFA; border: 1px solid var(--border-hairline);">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                  <span style="font-weight: 700; font-size: 14px; color: var(--text-primary);">${qc.certificate_id || qc.id} • ${qc.crop_name}</span>
+                  <span class="status-pill ${qc.status === 'APPROVED' ? 'status-success' : 'status-warning'}"><span class="status-dot"></span>${qc.status} (${qc.system_grade})</span>
+                </div>
+                <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">Defect: <b>${qc.system_defect_pct}%</b> • Farmer Request: <b>${qc.user_correction}</b></div>
+                <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">Reason: ${qc.reason}</div>
+                <div style="display: flex; gap: 8px;">
+                  <button class="btn btn-primary" style="flex: 1; padding: 6px; font-size: 11.5px;" onclick="confirmQualityAction('${qc.id}', 'Grade B')">Approve Grade B</button>
+                  <button class="btn btn-secondary" style="flex: 1; padding: 6px; font-size: 11.5px;" onclick="confirmQualityAction('${qc.id}', '${qc.system_grade}')">Keep ${qc.system_grade}</button>
+                </div>
               </div>
-              <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">Producer: <b>Palanisamy Muthusamy (Udumalpet)</b></div>
-              <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">Pathogen: <i>Alternaria solani</i> • Farmer Contestation: "Demands Grade B Culinary"</div>
-              <div style="display: flex; gap: 8px;">
-                <button class="btn btn-primary" style="flex: 1; padding: 6px; font-size: 11.5px;" onclick="confirmQualityAction('Tomato', 'Grade B Culinary')">Verify Grade B</button>
-                <button class="btn btn-secondary" style="flex: 1; padding: 6px; font-size: 11.5px;" onclick="confirmQualityAction('Tomato', 'Reject')">Confirm Reject</button>
-              </div>
-            </div>
-
-            <div style="padding: 18px; border-radius: 14px; background: #FAFAFA; border: 1px solid var(--border-hairline);">
-              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
-                <span style="font-weight: 700; font-size: 14px; color: var(--text-primary);">CERT-9408 • Banana</span>
-                <span class="status-pill status-success"><span class="status-dot"></span>Grade A Certified</span>
-              </div>
-              <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px;">Producer: <b>Murugan Selvakumar (Pollachi)</b></div>
-              <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">Ripeness: 94% • Defect Area: 0.8% • AGMARK Certified</div>
-              <div style="display: flex; gap: 8px;">
-                <button class="btn btn-secondary" style="flex: 1; padding: 6px; font-size: 11.5px;" onclick="showToast('Lot #CERT-9408 locked as Grade A.')">Verified Active</button>
-              </div>
-            </div>
+            `).join('') || '<div style="padding: 20px; color: var(--text-muted);">No contested quality scans queued.</div>'}
           </div>
+          ${(window.kisanDataStore.qualityScans || []).length > 0 ? `
+            <h4 style="font-size: 13px; font-weight: 700; color: var(--text-primary); margin: 22px 0 10px;">Recent Certified Quality Passports</h4>
+            <div class="table-wrap">
+              <table class="kisan-data-table">
+                <thead>
+                  <tr><th>Scan ID</th><th>Farmer</th><th>Crop</th><th>Grade</th><th>Defect %</th><th>Perceptual Photo Hash</th><th>Lot QR</th></tr>
+                </thead>
+                <tbody>
+                  ${window.kisanDataStore.qualityScans.slice(0, 10).map(s => `
+                    <tr>
+                      <td class="order-id-cell">${s.id}</td>
+                      <td>${s.farmer_name || s.user_id}</td>
+                      <td>${s.crop_name || s.crop_id}</td>
+                      <td><span class="status-pill ${s.grade === 'Grade A' ? 'status-success' : 'status-neutral'}">${s.grade}</span></td>
+                      <td>${s.defect_percentage}%</td>
+                      <td style="font-family: var(--font-mono); font-size: 11px;">${s.photo_hash || '-'}</td>
+                      <td><a href="#/verify/${s.lot_id || ''}" style="font-size: 11.5px; font-weight: 700; color: #0284C7;">${s.lot_id || '-'}</a></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : ''}
         </div>
       `;
 
@@ -1783,16 +2190,17 @@
       const kpis = window.kisanDataStore.getRoleKpiData('finance_officer');
       const payouts = window.kisanDataStore.payouts;
 
+      const t = (k) => window.kisanI18n.t(k);
       container.innerHTML = `
         <div class="luxury-card" style="padding: 28px 32px; margin-bottom: 28px;">
           <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
             <div>
-              <div class="status-pill status-success" style="margin-bottom: 8px;"><span class="status-dot"></span>Treasury &amp; Settlements</div>
-              <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">Financial Ledger &amp; GST Desk</h2>
+              <div class="status-pill status-success" style="margin-bottom: 8px;"><span class="status-dot"></span>${t('nav_finance')}</div>
+              <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">${t('nav_finance')}</h2>
             </div>
             <div style="display: flex; gap: 10px;">
-              <button class="btn btn-secondary" onclick="navigateTo('#/admin/finance?tab=reconciliation')">Reconciliation &amp; GST</button>
-              <button class="btn btn-primary" onclick="exportFinanceCsv()">Export GST Ledger CSV</button>
+              <button class="btn btn-secondary" onclick="navigateTo('#/admin/finance?tab=reconciliation')">${t('nav_reconciliation')}</button>
+              <button class="btn btn-primary" onclick="exportFinanceCsv()">${t('action_export')}</button>
             </div>
           </div>
         </div>
@@ -1898,20 +2306,107 @@
     }
 
     // ============================================================
-    // WORKSPACE 11: FIELD KYC DESK (#/admin/field-kyc)
+    // WORKSPACE 11: VERIFICATION DESK BY ROLE (#/admin/field-kyc)
     // ============================================================
+    window._kycFilterState = window._kycFilterState || {
+      tab: 'ALL',
+      role: 'ALL',
+      district: 'ALL',
+      reviewer: 'ALL',
+      dateFrom: '',
+      dateTo: '',
+      q: ''
+    };
+
+    function setKycFilter(key, val) {
+      window._kycFilterState[key] = val;
+      const view = document.getElementById('workspaceView');
+      if (view) renderFieldKycWorkspace(view);
+    }
+
+    function clearKycFilters() {
+      window._kycFilterState = { tab: 'ALL', role: 'ALL', district: 'ALL', reviewer: 'ALL', dateFrom: '', dateTo: '', q: '' };
+      const view = document.getElementById('workspaceView');
+      if (view) renderFieldKycWorkspace(view);
+    }
+
+    function _kycPillClass(uiStatus) {
+      if (uiStatus === 'approved') return 'status-success';
+      if (uiStatus === 'rejected' || uiStatus === 'suspended') return 'status-danger';
+      if (uiStatus === 'under_review') return 'status-info';
+      return 'status-warning';
+    }
+
     function renderFieldKycWorkspace(container) {
-      const kpis = window.kisanDataStore.getRoleKpiData('field_officer');
-      const users = window.kisanDataStore.users;
+      const ds = window.kisanDataStore;
+      const i18n = window.kisanI18n;
+      const t = (k) => i18n.t(k);
+      const curRole = window.kisanRoleStore.getRole();
+      const kpis = ds.getRoleKpiData(curRole);
+      const allSource = (ds.kycQueue && ds.kycQueue.length > 0)
+        ? ds.kycQueue.filter(u => u.role !== 'staff')
+        : ds.users.filter(u => u.role !== 'staff');
+
+      const counts = {
+        ALL: allSource.length,
+        PENDING: allSource.filter(u => u.kycStatus === 'pending').length,
+        UNDER_REVIEW: allSource.filter(u => u.kycStatus === 'under_review').length,
+        CORRECTION_REQUIRED: allSource.filter(u => u.kycStatus === 'correction_required').length,
+        APPROVED: allSource.filter(u => u.kycStatus === 'approved').length,
+        REJECTED: allSource.filter(u => u.kycStatus === 'rejected').length,
+        SUSPENDED: allSource.filter(u => u.kycStatus === 'suspended').length
+      };
+
+      const fs = window._kycFilterState;
+      const districts = Array.from(new Set(allSource.map(u => u.district).filter(Boolean))).sort();
+      const reviewers = Array.from(new Set(allSource.map(u => u.assignedReviewerId).filter(Boolean))).sort();
+
+      const filtered = allSource.filter(u => {
+        if (fs.tab === 'PENDING' && u.kycStatus !== 'pending') return false;
+        if (fs.tab === 'UNDER_REVIEW' && u.kycStatus !== 'under_review') return false;
+        if (fs.tab === 'CORRECTION_REQUIRED' && u.kycStatus !== 'correction_required') return false;
+        if (fs.tab === 'APPROVED' && u.kycStatus !== 'approved') return false;
+        if (fs.tab === 'REJECTED' && u.kycStatus !== 'rejected') return false;
+        if (fs.tab === 'SUSPENDED' && u.kycStatus !== 'suspended') return false;
+
+        if (fs.role !== 'ALL') {
+          const normRole = u.role === 'delivery_partner' ? 'partner' : u.role;
+          if (normRole !== fs.role) return false;
+        }
+        if (fs.district !== 'ALL' && u.district !== fs.district) return false;
+        if (fs.reviewer !== 'ALL' && (u.assignedReviewerId || '') !== fs.reviewer) return false;
+        if (fs.dateFrom && (u.createdAt || u.joinedAt || '') < fs.dateFrom) return false;
+        if (fs.dateTo && (u.createdAt || u.joinedAt || '') > fs.dateTo) return false;
+        if (fs.q) {
+          const needle = fs.q.toLowerCase();
+          const hay = `${u.name} ${u.uid} ${u.phone} ${u.applicationRef || ''} ${u.district || ''} ${u.businessName || ''} ${u.vehiclePlate || ''}`.toLowerCase();
+          if (!hay.includes(needle)) return false;
+        }
+        return true;
+      });
+
+      const tabs = [
+        { id: 'ALL', label: `${t('tab_all')} (${counts.ALL})` },
+        { id: 'PENDING', label: `${t('tab_pending')} (${counts.PENDING})` },
+        { id: 'UNDER_REVIEW', label: `${t('tab_under_review')} (${counts.UNDER_REVIEW})` },
+        { id: 'CORRECTION_REQUIRED', label: `${t('tab_correction')} (${counts.CORRECTION_REQUIRED})` },
+        { id: 'APPROVED', label: `${t('tab_approved')} (${counts.APPROVED})` },
+        { id: 'REJECTED', label: `${t('tab_rejected')} (${counts.REJECTED})` },
+        { id: 'SUSPENDED', label: `${t('tab_suspended')} (${counts.SUSPENDED})` }
+      ];
 
       container.innerHTML = `
-        <div class="luxury-card" style="padding: 28px 32px; margin-bottom: 28px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
+        <div class="luxury-card" style="padding: 24px 28px; margin-bottom: 22px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
             <div>
-              <div class="status-pill status-neutral" style="margin-bottom: 8px;"><span class="status-dot"></span>Ground Verification Desk</div>
-              <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">Farmer &amp; Commercial Vehicle KYC</h2>
+              <div class="status-pill status-neutral" style="margin-bottom: 8px;"><span class="status-dot"></span>${t('verification_centre_title')}</div>
+              <h2 style="font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">${t('verification_centre_title')}</h2>
+              <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">${t('verification_centre_desc')}</p>
             </div>
-            <button class="btn btn-secondary" onclick="navigateTo('#/admin/field-kyc?tab=map')">Farm &amp; Vehicle Map</button>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button class="btn btn-secondary" onclick="navigateTo('#/admin/field-kyc?tab=map')">${t('nav_field_map')}</button>
+              <button class="btn btn-primary" onclick="refreshData()">${t('refresh_data')}</button>
+            </div>
           </div>
         </div>
 
@@ -1925,36 +2420,86 @@
           `).join('')}
         </div>
 
-        <div class="luxury-card" style="padding: 24px;">
-          <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px;">Producers &amp; Carriers Pending Audit</h3>
+        <div class="luxury-card" style="padding: 22px;">
+          <!-- Status Tabs -->
+          <div class="filter-tab-bar">
+            ${tabs.map(tb => `
+              <button class="filter-tab-btn ${fs.tab === tb.id ? 'active' : ''}" onclick="setKycFilter('tab', '${tb.id}')">${tb.label}</button>
+            `).join('')}
+          </div>
+
+          <!-- Multi-Field Filter Bar -->
+          <div class="kyc-filter-bar">
+            <input class="kyc-filter-input" type="text" placeholder="${t('search_placeholder')}" value="${fs.q || ''}" oninput="setKycFilter('q', this.value)" />
+            <select class="kyc-select-input" onchange="setKycFilter('role', this.value)">
+              <option value="ALL" ${fs.role === 'ALL' ? 'selected' : ''}>${t('user_role_all')}</option>
+              <option value="farmer" ${fs.role === 'farmer' ? 'selected' : ''}>${t('user_role_farmer')}</option>
+              <option value="buyer" ${fs.role === 'buyer' ? 'selected' : ''}>${t('user_role_buyer')}</option>
+              <option value="partner" ${fs.role === 'partner' ? 'selected' : ''}>${t('user_role_partner')}</option>
+            </select>
+            <select class="kyc-select-input" onchange="setKycFilter('district', this.value)">
+              <option value="ALL">${t('filter_district')}: ${t('tab_all')}</option>
+              ${districts.map(d => `<option value="${d}" ${fs.district === d ? 'selected' : ''}>${d}</option>`).join('')}
+            </select>
+            <select class="kyc-select-input" onchange="setKycFilter('reviewer', this.value)">
+              <option value="ALL">${t('filter_reviewer')}: ${t('tab_all')}</option>
+              ${reviewers.map(r => `<option value="${r}" ${fs.reviewer === r ? 'selected' : ''}>${r}</option>`).join('')}
+            </select>
+            <input class="kyc-filter-input" type="date" title="${t('filter_date_from')}" value="${fs.dateFrom}" onchange="setKycFilter('dateFrom', this.value)" />
+            <input class="kyc-filter-input" type="date" title="${t('filter_date_to')}" value="${fs.dateTo}" onchange="setKycFilter('dateTo', this.value)" />
+            <button class="btn btn-secondary" onclick="clearKycFilters()">${t('filter_clear')}</button>
+          </div>
+
+          <!-- Applications Table -->
           <div class="table-wrap">
             <table class="kisan-data-table">
               <thead>
                 <tr>
-                  <th>User &amp; UID</th>
-                  <th>Category</th>
-                  <th>Submitted Documents</th>
-                  <th>Trust Score</th>
-                  <th>KYC Status</th>
-                  <th style="text-align: right;">Action</th>
+                  <th>${t('col_applicant')}</th>
+                  <th>${t('col_role')}</th>
+                  <th>${t('col_location')}</th>
+                  <th>${t('col_phone_status')}</th>
+                  <th>${t('col_kyc_status')}</th>
+                  <th>${t('col_assigned')}</th>
+                  <th>${t('col_submitted')}</th>
+                  <th style="text-align: right;">${t('col_actions')}</th>
                 </tr>
               </thead>
               <tbody>
-                ${users.filter(u => u.kycStatus === 'pending').map(u => `
+                ${filtered.length === 0 ? `<tr><td colspan="8"><div class="empty-state-box">${t('no_records_found')}</div></td></tr>` : filtered.map(u => {
+                  const subDetail = u.role === 'buyer'
+                    ? (u.buyerType === 'other' && u.buyerTypeOther ? `Other: ${u.buyerTypeOther}` : (u.businessName || u.buyerType || ''))
+                    : (u.role === 'partner'
+                        ? (u.vehicleCategory === 'other' && u.vehicleTypeOther ? `Other: ${u.vehicleTypeOther}` : `${u.vehicleType || 'Fleet'} ${u.vehiclePlate ? '(' + u.vehiclePlate + ')' : ''}`)
+                        : (u.farmName || (u.farmSizeAcres ? `${u.farmSizeAcres} acres` : '')));
+                  const canCall = window.kisanRoleStore.canActOnVerification(u.role, 'SUPPORT_CALL');
+                  return `
                   <tr>
                     <td>
                       <div style="font-weight: 700; color: var(--text-primary);">${u.name}</div>
-                      <div style="font-size: 11px; color: var(--text-secondary); font-family: var(--font-mono);">${u.uid} • ${u.phone}</div>
+                      <div style="font-size: 11px; color: var(--text-secondary); font-family: var(--font-mono);">${u.applicationRef || u.uid} · ${u.phone}</div>
+                      ${subDetail ? `<div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${subDetail}</div>` : ''}
                     </td>
-                    <td><span class="status-pill status-neutral">${u.role.toUpperCase()}</span></td>
-                    <td>${(u.docs || []).map(d => `<span class="status-pill status-neutral" style="margin-right: 4px; font-size: 10px;">${d}</span>`).join('')}</td>
-                    <td class="tabular-numbers"><b>${u.rating || 4.8}</b> / 5.0 (${u.trust || 88}/100)</td>
-                    <td><span class="status-pill status-warning"><span class="status-dot"></span>PENDING</span></td>
-                    <td style="text-align: right;">
-                      <button class="btn btn-primary" style="padding: 4px 8px; font-size: 11.5px;" onclick="openKycDrawer('${u.uid}')">Verify Documents</button>
+                    <td><span class="status-pill status-neutral">${i18n.translateUserRole(u.role)}</span></td>
+                    <td style="font-size: 12px;">${u.district || '-'}${u.state ? ', ' + u.state : ''}</td>
+                    <td>
+                      <span class="status-pill ${u.phoneVerified ? 'status-success' : 'status-warning'}" style="font-size: 10.5px;">
+                        <span class="status-dot"></span>${u.phoneVerified ? t('status_phone_verified') : t('status_otp_pending')}
+                      </span>
                     </td>
-                  </tr>
-                `).join('')}
+                    <td>
+                      <span class="status-pill ${_kycPillClass(u.kycStatus)}">
+                        <span class="status-dot"></span>${i18n.translateStatus(u.rawKycStatus)}
+                      </span>
+                    </td>
+                    <td style="font-size: 11.5px; color: var(--text-secondary);">${u.assignedReviewerId || '-'}</td>
+                    <td style="font-size: 11.5px;" class="tabular-numbers">${u.createdAt || u.joinedAt || '-'}</td>
+                    <td style="text-align: right; white-space: nowrap;">
+                      ${canCall ? `<button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px; margin-right: 4px;" onclick="logSupportCallAction('${u.uid}')">${t('action_log_call')}</button>` : ''}
+                      <button class="btn btn-primary" style="padding: 5px 10px; font-size: 11.5px;" onclick="openKycDrawer('${u.uid}')">${t('action_review')}</button>
+                    </td>
+                  </tr>`;
+                }).join('')}
               </tbody>
             </table>
           </div>
@@ -1994,18 +2539,18 @@
     // ============================================================
     function renderAuditWorkspace(container) {
       const logs = window.kisanDataStore.auditLogs;
-      const verifyResult = window.kisanDataStore.verifyAuditChain();
+      const t = (k) => window.kisanI18n.t(k);
 
       container.innerHTML = `
         <div class="luxury-card" style="padding: 28px 32px; margin-bottom: 24px;">
           <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
             <div>
-              <div class="status-pill status-neutral" style="margin-bottom: 8px;"><span class="status-dot"></span>Governance</div>
+              <div class="status-pill status-neutral" style="margin-bottom: 8px;"><span class="status-dot"></span>${t('audit_chain_title')}</div>
               <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">
-                Immutable Chained Audit Trail
+                ${t('audit_chain_title')}
               </h2>
             </div>
-            <button class="btn btn-primary" onclick="verifyAuditChainAction()">Verify Chain Integrity</button>
+            <button class="btn btn-primary" onclick="verifyAuditChainAction()">${t('action_audit')}</button>
           </div>
         </div>
 
@@ -2046,48 +2591,58 @@
     // WORKSPACE 14: PLATFORM CONTROLS (#/admin/settings)
     // ============================================================
     function renderSettingsWorkspace(container) {
+      const ds = window.kisanDataStore;
+      const flags = ds.fraudFlags || [];
       container.innerHTML = `
         <div class="luxury-card" style="padding: 28px 32px; margin-bottom: 24px;">
-          <div class="status-pill status-neutral" style="margin-bottom: 8px;"><span class="status-dot"></span>Governance</div>
-          <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">Platform Controls</h2>
+          <div class="status-pill status-neutral" style="margin-bottom: 8px;"><span class="status-dot"></span>Governance &amp; Cloud Sync</div>
+          <h2 style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">Platform Controls &amp; Fraud Risk Console</h2>
         </div>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px;">
           <div class="luxury-card" style="padding: 24px;">
-            <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px;">Grower Economics Policy</h3>
-            <div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid var(--border-hairline);">
-              <div>
-                <div style="font-weight: 700; font-size: 13px; color: var(--text-primary);">Zero-Commission Farmer Guarantee</div>
-                <div style="font-size: 11.5px; color: var(--text-secondary);">Direct 100% farmgate price passed to producer.</div>
-              </div>
-              <span class="status-pill status-success"><span class="status-dot"></span>ACTIVE (0%)</span>
+            <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px;">Unified Backend Connectivity</h3>
+            <div style="margin-bottom: 12px;">
+              <span class="status-pill ${ds.isLiveConnected ? 'status-success' : 'status-danger'}">
+                <span class="status-dot"></span>
+                ${ds.isLiveConnected ? 'CONNECTED TO SHARED BACKEND' : 'BACKEND UNREACHABLE'}
+              </span>
+              <span style="font-size: 11.5px; color: var(--text-secondary); margin-left: 8px;">Mode: <b>${(ds.backendHealth.data_mode || 'sample').toUpperCase()}</b></span>
             </div>
-            <div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 0;">
-              <div>
-                <div style="font-weight: 700; font-size: 13px; color: var(--text-primary);">Daily Payout Threshold</div>
-              </div>
-              <span style="font-weight: 700; font-size: 13px; color: var(--text-primary);">₹25,000</span>
+            <label style="font-size: 11.5px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 6px;">Shared Cloud Backend API Base URL (Non-Localhost HTTPS)</label>
+            <div style="display: flex; gap: 8px;">
+              <input type="text" id="backendUrlConfigInput" value="${ds.getApiBaseUrl()}" placeholder="https://kisanlinkai-backend.onrender.com" style="flex: 1; padding: 8px 12px; border: 1px solid var(--border-hairline); border-radius: 8px; font-family: var(--font-mono); font-size: 12px;" />
+              <button class="btn btn-primary" onclick="saveBackendUrlAction()">Connect</button>
+              <button class="btn btn-secondary" onclick="resetBackendUrlAction()">Cloud Default</button>
             </div>
           </div>
 
           <div class="luxury-card" style="padding: 24px;">
-            <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px;">Quality Standards Gate</h3>
-            <div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 0;">
+            <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px;">Grower Economics &amp; Security Policy</h3>
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border-hairline);">
               <div>
-                <div style="font-weight: 700; font-size: 13px; color: var(--text-primary);">Minimum AGMARK Pass Score</div>
+                <div style="font-weight: 700; font-size: 13px; color: var(--text-primary);">Zero-Commission Farmer Guarantee</div>
+                <div style="font-size: 11.5px; color: var(--text-secondary);">Direct 100% farmgate produce price passed to producer.</div>
               </div>
-              <span style="font-weight: 700; font-size: 13px; color: var(--text-primary);">90%</span>
+              <span class="status-pill status-success"><span class="status-dot"></span>ACTIVE (0%)</span>
+            </div>
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 0;">
+              <div>
+                <div style="font-weight: 700; font-size: 13px; color: var(--text-primary);">Flagged Risk Accounts</div>
+                <div style="font-size: 11.5px; color: var(--text-secondary);">Automated price, cancellation &amp; GPS anomaly checks.</div>
+              </div>
+              <span class="status-pill ${flags.length > 0 ? 'status-warning' : 'status-success'}">${flags.length} Flagged</span>
             </div>
           </div>
         </div>
-      
+
         <div class="luxury-card" style="padding: 24px; margin-top: 24px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
             <div>
               <h3 style="font-size: 15px; font-weight: 700; color: var(--text-primary);">Regional Agro-Logistics Service Area</h3>
-              <p style="font-size: 11.5px; color: var(--text-secondary);">Statewide coverage nodes across Western Tamil Nadu agro corridors (Coimbatore, Tiruppur, Erode, Salem, Pollachi, Dindigul).</p>
+              <p style="font-size: 11.5px; color: var(--text-secondary);">OpenStreetMap coverage nodes across Western Tamil Nadu agro corridors.</p>
             </div>
-            <span class="status-pill status-success"><span class="status-dot"></span>6 Hub Nodes Active</span>
+            <span class="status-pill status-success"><span class="status-dot"></span>Hub Nodes Active</span>
           </div>
           <div id="regionalCoverageMap" style="height: 380px;"></div>
         </div>
@@ -2148,15 +2703,16 @@
     function renderAccessDenied(blockedRoute) {
       const view = document.getElementById('workspaceView');
       const curRoleDef = window.kisanRoleStore.getRoleDef();
+      const t = (k) => window.kisanI18n.t(k);
 
       view.innerHTML = `
         <div style="max-width: 500px; margin: 80px auto; text-align: center;">
-          <h2 style="font-size: 24px; font-weight: 800; color: var(--status-danger); margin-bottom: 8px;">Access Restricted (RBAC)</h2>
+          <h2 style="font-size: 24px; font-weight: 800; color: var(--status-danger); margin-bottom: 8px;">${t('access_denied_title')}</h2>
           <p style="font-size: 13.5px; color: var(--text-secondary); line-height: 1.6; margin-bottom: 24px;">
-            Your active role (<b>${curRoleDef.nameEn}</b>) does not have authorization to view <code>${blockedRoute}</code>.
+            ${t('access_denied_desc')} (<code>${blockedRoute}</code>)
           </p>
           <button class="btn btn-primary" onclick="navigateTo('${curRoleDef.route}')">
-            Return to ${curRoleDef.nameEn} Workspace
+            ${t('back_to_workspace')}
           </button>
         </div>
       `;
@@ -2327,12 +2883,15 @@
       }, 150);
     }
 
-    function confirmDisputeResolution(action) {
-      if (activeDisputeId) {
-        window.kisanDataStore.resolveDispute(activeDisputeId, action, "Mediation resolved by officer.");
-        showToast(`Dispute ${activeDisputeId} resolved.`);
+    async function confirmDisputeResolution(action) {
+      if (!activeDisputeId) return;
+      try {
+        await window.kisanDataStore.resolveDispute(activeDisputeId, action, "Mediation resolved by officer.");
+        showToast(`Dispute ${activeDisputeId} resolved in backend.`);
         closeDrawer('disputeDrawer');
         renderActiveWorkspace();
+      } catch (e) {
+        showToast(`Error: ${e.message}`);
       }
     }
 
@@ -2379,53 +2938,181 @@
       if (input) input.value = text;
     }
 
-    function sendTicketReplyAction() {
+    async function sendTicketReplyAction() {
       const input = document.getElementById('supportReplyInput');
       if (!input || !input.value.trim() || !activeSupportTicketId) return;
+      const msg = input.value.trim();
+      try {
+        await window.kisanDataStore.replyTicket(activeSupportTicketId, msg);
+        input.value = '';
+        openSupportChatDrawer(activeSupportTicketId);
+        showToast("Response synced to backend.");
+      } catch (e) {
+        showToast(`Error sending reply: ${e.message}`);
+      }
+    }
 
-      window.kisanDataStore.replyTicket(activeSupportTicketId, input.value.trim());
-      input.value = '';
-      openSupportChatDrawer(activeSupportTicketId);
-      showToast("Response sent.");
+    function _findApplicant(uid) {
+      const ds = window.kisanDataStore;
+      return (ds.kycQueue || []).find(u => u.uid === uid) || ds.users.find(u => u.uid === uid);
     }
 
     function openKycDrawer(uid) {
-      const user = window.kisanDataStore.users.find(u => u.uid === uid) || window.kisanDataStore.users[0];
+      const ds = window.kisanDataStore;
+      const i18n = window.kisanI18n;
+      const t = (k) => i18n.t(k);
+      const user = _findApplicant(uid);
       if (!user) return;
 
-      document.getElementById('kycDrawerTitle').innerText = `KYC Audit: ${user.name}`;
+      const base = ds.getApiBaseUrl();
+      document.getElementById('kycDrawerTitle').innerText = `${t('drawer_dossier_title')}: ${user.name}`;
       const body = document.getElementById('kycDrawerBody');
       const footer = document.getElementById('kycDrawerFooter');
 
+      const profileRows = [];
+      profileRows.push([t('app_ref_label'), user.applicationRef || user.uid]);
+      profileRows.push([t('col_role'), i18n.translateUserRole(user.role)]);
+      profileRows.push([t('col_location'), `${user.village ? user.village + ', ' : ''}${user.district || ''}, ${user.state || 'Tamil Nadu'}`]);
+      if (user.address) profileRows.push(['Address', user.address]);
+      if (user.email) profileRows.push(['Email', user.email]);
+
+      if (user.role === 'farmer') {
+        profileRows.push(['Farm Name', user.farmName || '-']);
+        profileRows.push(['Farm Size', `${user.farmSizeAcres || user.acres || 0} ${user.landUnit || 'acres'}`]);
+        if (user.cropsGrown) profileRows.push(['Crops Grown', user.cropsGrown]);
+      } else if (user.role === 'buyer') {
+        profileRows.push(['Business Name', user.businessName || '-']);
+        const buyerTypeDisp = (user.buyerType === 'other' && user.buyerTypeOther)
+          ? `Other: ${user.buyerTypeOther}`
+          : (user.buyerType || '-');
+        profileRows.push(['Buyer Type', buyerTypeDisp]);
+        if (user.businessRegNo) profileRows.push(['License / Reg No', user.businessRegNo]);
+        if (user.gstin) profileRows.push(['GSTIN', user.gstin]);
+      } else if (user.role === 'partner' || user.role === 'delivery_partner') {
+        const vehDisp = ((user.vehicleCategory === 'other' || user.vehicleType === 'Other') && user.vehicleTypeOther)
+          ? `Other (${user.vehicleTypeOther})`
+          : (user.vehicleType || '-');
+        profileRows.push(['Vehicle Type', vehDisp]);
+        if (user.vehicleCategory) profileRows.push(['Vehicle Category', user.vehicleCategory]);
+        if (user.vehicleSpecs) profileRows.push(['Vehicle Make/Model', user.vehicleSpecs]);
+        if (user.capacityKg) profileRows.push(['Capacity', `${user.capacityKg} kg${user.hasColdChain ? ' (Cold-Chain)' : ''}`]);
+        profileRows.push(['Plate Number', user.vehiclePlate || '-']);
+        profileRows.push(['Driving Licence', user.drivingLicence || '-']);
+        if (user.rcNumber) profileRows.push(['RC Number', user.rcNumber]);
+        if (user.insurance) profileRows.push(['Insurance', user.insurance]);
+        if (user.permitNumber) profileRows.push(['Permit Number', user.permitNumber]);
+        if (user.availabilityHours) profileRows.push(['Availability', user.availabilityHours]);
+        profileRows.push(['Support Call Log', `${user.supportCallStatus || 'PENDING'}${user.supportCallRating ? ' (' + user.supportCallRating + '/5)' : ''}`]);
+      }
+
+      const docsList = Array.isArray(user.documents) ? user.documents : [];
+      const reviewsList = Array.isArray(user.reviews) ? user.reviews : [];
+      const canAssign = window.kisanRoleStore.canActOnVerification(user.role, 'ASSIGN_REVIEWER');
+      const canNote = window.kisanRoleStore.canActOnVerification(user.role, 'ADD_NOTE');
+      const canCall = window.kisanRoleStore.canActOnVerification(user.role, 'SUPPORT_CALL');
+      const canApprove = window.kisanRoleStore.canActOnVerification(user.role, 'APPROVE');
+      const canReject = window.kisanRoleStore.canActOnVerification(user.role, 'REJECT');
+      const canCorrect = window.kisanRoleStore.canActOnVerification(user.role, 'CORRECTION_REQUIRED');
+      const canSuspend = window.kisanRoleStore.canActOnVerification(user.role, 'SUSPEND');
+
       body.innerHTML = `
-        <div style="display: flex; flex-direction: column; gap: 16px;">
-          <div style="padding: 16px; border-radius: 12px; background: #FAFAFA; border: 1px solid var(--border-hairline);">
-            <div style="font-size: 17px; font-weight: 800; color: var(--text-primary);">${user.name}</div>
-            <div style="font-size: 12px; color: var(--text-secondary); font-family: var(--font-mono);">${user.uid} • ${user.phone}</div>
-            <div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px;">Role: <b>${user.role.toUpperCase()}</b> • Location: <b>${user.location || user.district}</b></div>
+        <div style="display: flex; flex-direction: column; gap: 14px;">
+          <!-- Header Card -->
+          <div style="padding: 16px; border-radius: 12px; background: var(--bg-surface-subtle); border: 1px solid var(--border-hairline);">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
+              <div>
+                <div style="font-size: 17px; font-weight: 800; color: var(--text-primary);">${user.name}</div>
+                <div style="font-size: 12px; color: var(--text-secondary); font-family: var(--font-mono); margin-top: 2px;">${user.applicationRef || user.uid} · ${user.phone}</div>
+              </div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <span class="status-pill ${user.phoneVerified ? 'status-success' : 'status-warning'}"><span class="status-dot"></span>${user.phoneVerified ? t('status_phone_verified') : t('status_otp_pending')}</span>
+                <span class="status-pill ${_kycPillClass(user.kycStatus)}"><span class="status-dot"></span>${i18n.translateStatus(user.rawKycStatus)}</span>
+              </div>
+            </div>
+            ${user.rejectionReason ? `<div style="margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--status-warning-bg); color: var(--status-warning); font-size: 12px;"><b>${t('reviewer_notes_label')}:</b> ${user.rejectionReason}</div>` : ''}
+            ${Array.isArray(user.correctionFields) && user.correctionFields.length ? `<div style="margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap;">${user.correctionFields.map(f => `<span class="status-pill status-warning" style="font-size: 10.5px;">${f}</span>`).join('')}</div>` : ''}
           </div>
 
+          <!-- Submitted Profile & Assets Matrix -->
           <div style="padding: 16px; border-radius: 12px; border: 1px solid var(--border-hairline);">
-            <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px;">Submitted Legal Records</div>
-            <div style="display: flex; flex-direction: column; gap: 8px;">
-              ${(user.docs || []).map(d => `
-                <div style="padding: 8px 12px; background: #FAFAFA; border-radius: 8px; border: 1px solid var(--border-hairline); font-size: 12px; font-weight: 600;">${d}</div>
+            <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 10px;">${t('submitted_profile_details')}</div>
+            <div style="display: flex; flex-direction: column; gap: 6px; font-size: 12.5px;">
+              ${profileRows.map(([k, v]) => `
+                <div style="display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dashed var(--border-hairline); padding-bottom: 4px;">
+                  <span style="color: var(--text-muted);">${k}</span>
+                  <span style="font-weight: 600; color: var(--text-primary); text-align: right;">${v}</span>
+                </div>
               `).join('')}
             </div>
           </div>
+
+          <!-- Watermarked Documents Preview -->
           <div style="padding: 16px; border-radius: 12px; border: 1px solid var(--border-hairline);">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-              <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--text-muted);">Survey Boundary &amp; GPS Check</span>
-              <span style="font-size: 11px; font-weight: 700; color: #3C8D63;">Patta #7412 Verified</span>
-            </div>
-            <div id="kycDrawerMap" class="kisan-drawer-map" style="height: 200px; border-radius: 12px;"></div>
+            <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px;">${t('documents_preview_title')}</div>
+            ${docsList.length === 0
+              ? `<div style="font-size: 12px; color: var(--text-muted);">${t('no_documents_uploaded')}</div>`
+              : `<div style="display: flex; flex-direction: column; gap: 10px;">
+                  ${docsList.map(d => `
+                    <div style="padding: 10px; background: var(--bg-surface-subtle); border-radius: 10px; border: 1px solid var(--border-hairline);">
+                      <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 6px;">
+                        <span>${d.doc_type || 'DOCUMENT'} (${d.masked_number || '-'})</span>
+                        <span class="status-pill status-neutral" style="font-size: 10px;">${d.status || 'SUBMITTED'}</span>
+                      </div>
+                      ${d.id ? `<img src="${base}/api/v1/kyc/documents/${encodeURIComponent(d.id)}" alt="${d.doc_type}" style="width: 100%; max-height: 180px; object-fit: contain; border-radius: 8px; border: 1px solid var(--border-hairline); background: #0C140E;" />` : ''}
+                    </div>`).join('')}
+                 </div>`}
+          </div>
+
+          <!-- Reviewer Assignment & Internal Notes -->
+          ${canAssign || canNote ? `
+            <div style="padding: 16px; border-radius: 12px; border: 1px solid var(--border-hairline); display: flex; flex-direction: column; gap: 10px;">
+              ${canAssign ? `
+                <div style="display: flex; gap: 8px; align-items: center;">
+                  <select id="assignReviewerSelect" class="kyc-select-input" style="flex: 1;">
+                    <option value="staff_field" ${user.assignedReviewerId === 'staff_field' ? 'selected' : ''}>Field Officer (staff_field)</option>
+                    <option value="staff_ops" ${user.assignedReviewerId === 'staff_ops' ? 'selected' : ''}>Operations Manager (staff_ops)</option>
+                    <option value="staff_support" ${user.assignedReviewerId === 'staff_support' ? 'selected' : ''}>Support Agent (staff_support)</option>
+                    <option value="staff_founder" ${user.assignedReviewerId === 'staff_founder' ? 'selected' : ''}>Super Admin / Founder (staff_founder)</option>
+                  </select>
+                  <button class="btn btn-secondary" onclick="assignKycReviewerAction('${user.uid}')">${t('action_assign')}</button>
+                </div>` : ''}
+              ${canNote ? `
+                <div style="display: flex; gap: 8px;">
+                  <input id="kycInternalNoteInput" class="kyc-filter-input" type="text" placeholder="${t('reviewer_notes_label')}..." />
+                  <button class="btn btn-secondary" onclick="addKycNoteAction('${user.uid}')">${t('action_add_note')}</button>
+                </div>` : ''}
+            </div>` : `<div style="font-size: 11.5px; color: var(--text-muted);">${t('role_gate_notice')}</div>`}
+
+          <!-- Review History Timeline -->
+          <div style="padding: 16px; border-radius: 12px; border: 1px solid var(--border-hairline);">
+            <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 10px;">${t('review_history_title')}</div>
+            ${reviewsList.length === 0
+              ? `<div style="font-size: 12px; color: var(--text-muted);">${t('no_review_history')}</div>`
+              : reviewsList.map(r => `
+                <div class="timeline-item">
+                  <div style="font-size: 12.5px; font-weight: 700; color: var(--text-primary);">${r.decision || r.new_status || 'UPDATED'} ${r.is_internal_note ? '<span class="status-pill status-neutral" style="font-size:9px;">INTERNAL</span>' : ''}</div>
+                  ${r.notes ? `<div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">${r.notes}</div>` : ''}
+                  <div style="font-size: 10.5px; color: var(--text-muted); margin-top: 2px;">${r.reviewer_id || ''} · ${(r.created_at || '').slice(0, 19).replace('T', ' ')}</div>
+                </div>`).join('')}
+          </div>
+
+          <div style="padding: 16px; border-radius: 12px; border: 1px solid var(--border-hairline);">
+            <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px;">Geolocation Map Check</div>
+            <div id="kycDrawerMap" class="kisan-drawer-map" style="height: 190px; border-radius: 12px;"></div>
           </div>
         </div>
       `;
 
       footer.innerHTML = `
-        <button class="btn btn-secondary" onclick="rejectKycAction('${user.uid}')">Reject</button>
-        <button class="btn btn-primary" onclick="approveKycFromDrawer('${user.uid}')">Grant Verified Badge</button>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; width: 100%; justify-content: flex-end;">
+          ${canCall ? `<button class="btn btn-secondary" onclick="logSupportCallAction('${user.uid}')">${t('action_log_call')}</button>` : ''}
+          ${canNote && user.rawKycStatus !== 'UNDER_REVIEW' ? `<button class="btn btn-secondary" onclick="markUnderReviewAction('${user.uid}')">${t('action_mark_under_review')}</button>` : ''}
+          ${canCorrect ? `<button class="btn btn-warning" onclick="openKycActionModal('${user.uid}', 'CORRECTION_REQUIRED')">${t('action_request_correction')}</button>` : ''}
+          ${canReject ? `<button class="btn btn-danger" onclick="openKycActionModal('${user.uid}', 'REJECT')">${t('action_reject')}</button>` : ''}
+          ${canSuspend && user.isActive ? `<button class="btn btn-secondary" onclick="openKycActionModal('${user.uid}', 'SUSPEND')">${t('action_suspend')}</button>` : ''}
+          ${canSuspend && !user.isActive ? `<button class="btn btn-secondary" onclick="openKycActionModal('${user.uid}', 'ACTIVATE')">${t('action_activate')}</button>` : ''}
+          ${canApprove ? `<button class="btn btn-primary" onclick="openKycActionModal('${user.uid}', 'APPROVE')">${t('action_approve')}</button>` : ''}
+        </div>
       `;
 
       openDrawer('kycDrawer');
@@ -2434,11 +3121,8 @@
       }, 150);
     }
 
-    function approveKycFromDrawer(uid) {
-      window.kisanDataStore.approveKyc(uid);
-      showToast(`User ${uid} approved.`);
-      closeDrawer('kycDrawer');
-      renderActiveWorkspace();
+    async function approveKycFromDrawer(uid) {
+      return openKycActionModal(uid, 'APPROVE');
     }
 
     function openPayoutModal(id, name, amount, target) {
@@ -2460,12 +3144,16 @@
         </div>
       `;
 
-      document.getElementById('btnConfirmPayout').onclick = () => {
+      document.getElementById('btnConfirmPayout').onclick = async () => {
         const utr = document.getElementById('payoutUtrInput').value.trim() || suggestedUtr;
-        window.kisanDataStore.releasePayout(id, utr);
-        showToast(`Payout ${id} settled.`);
-        closeModal('payoutModal');
-        renderActiveWorkspace();
+        try {
+          await window.kisanDataStore.releasePayout(id, utr);
+          showToast(`Payout ${id} settled (UTR: ${utr}).`);
+          closeModal('payoutModal');
+          renderActiveWorkspace();
+        } catch (e) {
+          showToast(`Payout error: ${e.message}`);
+        }
       };
 
       openModal('payoutModal');
@@ -2551,6 +3239,28 @@
         }
       });
 
+      if (q) {
+        (window.kisanDataStore.users || []).filter(u =>
+          (u.name || '').toLowerCase().includes(q) || (u.phone || '').includes(q) || (u.uid || '').toLowerCase().includes(q)
+        ).slice(0, 5).forEach(u => {
+          items.push({
+            title: `User: ${u.name} (${u.role.toUpperCase()})`,
+            subtitle: `${u.uid} • ${u.phone} • KYC: ${(u.rawKycStatus || u.kycStatus).toUpperCase()}`,
+            action: () => { closeModal('commandPaletteModal'); openKycDrawer(u.uid); }
+          });
+        });
+
+        (window.kisanDataStore.orders || []).filter(o =>
+          (o.orderId || '').toLowerCase().includes(q) || (o.farmer || '').toLowerCase().includes(q) || (o.buyer || '').toLowerCase().includes(q) || (o.crop || '').toLowerCase().includes(q)
+        ).slice(0, 5).forEach(o => {
+          items.push({
+            title: `Order: #${o.orderId} (${o.crop})`,
+            subtitle: `${o.farmer} -> ${o.buyer} • ${o.status}`,
+            action: () => { closeModal('commandPaletteModal'); inspectOrderAction(o.orderId); }
+          });
+        });
+      }
+
       items.forEach(it => {
         const div = document.createElement('div');
         div.className = 'command-item';
@@ -2620,40 +3330,325 @@
       if (e.target.id === id) closeModal(id);
     }
 
-    // Actions
-    function approveKycAction(uid) {
-      window.kisanDataStore.approveKyc(uid);
-      showToast(`User ${uid} approved.`);
-      renderActiveWorkspace();
+    // Actions (Authoritative Backend Calls)
+    window._pendingKycModalCtx = null;
+
+    function openKycActionModal(uid, action) {
+      const i18n = window.kisanI18n;
+      const t = (k) => i18n.t(k);
+      const user = _findApplicant(uid);
+      if (!user) return;
+      window._pendingKycModalCtx = { uid, action };
+
+      const titleEl = document.getElementById('kycActionModalTitle');
+      const bodyEl = document.getElementById('kycActionModalBody');
+      const confirmBtn = document.getElementById('btnConfirmKycModal');
+
+      const needsPartnerCallWarn = action === 'APPROVE' &&
+        (user.role === 'partner' || user.role === 'delivery_partner') &&
+        user.supportCallStatus !== 'COMPLETED';
+
+      const correctionOptions = user.role === 'farmer'
+        ? ['farm_name', 'farm_size', 'crops_grown', 'land_patta', 'address', 'id_proof']
+        : (user.role === 'buyer'
+            ? ['business_name', 'buyer_type_other', 'business_reg_no', 'gstin', 'address', 'id_proof']
+            : ['vehicle_category', 'vehicle_type_other', 'plate_number', 'driving_licence', 'rc_number', 'insurance', 'id_proof']);
+
+      titleEl.innerText = action === 'APPROVE' ? t('confirm_approve_title')
+        : (action === 'REJECT' ? t('confirm_reject_title')
+        : (action === 'CORRECTION_REQUIRED' ? t('action_request_correction')
+        : (action === 'SUSPEND' ? t('action_suspend') : t('action_activate'))));
+
+      confirmBtn.className = `btn ${action === 'REJECT' || action === 'SUSPEND' ? 'btn-danger' : (action === 'CORRECTION_REQUIRED' ? 'btn-warning' : 'btn-primary')}`;
+      confirmBtn.disabled = false;
+
+      bodyEl.innerHTML = `
+        <div style="font-size: 13px; color: var(--text-secondary);">
+          <b>${user.name}</b> (${user.applicationRef || user.uid})
+        </div>
+        ${action === 'APPROVE' ? `<div style="font-size: 12.5px; color: var(--text-secondary);">${t('confirm_approve_desc')}</div>` : ''}
+        ${needsPartnerCallWarn ? `<div style="padding: 10px 12px; border-radius: 8px; background: var(--status-warning-bg); color: var(--status-warning); font-size: 12px;">${t('support_call_required_notice')}</div>` : ''}
+        ${action === 'CORRECTION_REQUIRED' ? `
+          <div>
+            <div style="font-size: 11.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">${t('correction_fields_label')}</div>
+            <div class="kyc-check-grid">
+              ${correctionOptions.map(f => `
+                <label class="kyc-check-pill">
+                  <input type="checkbox" class="kyc-corr-field" value="${f}" />
+                  <span>${f}</span>
+                </label>`).join('')}
+            </div>
+          </div>` : ''}
+        <div>
+          <label style="display: block; font-size: 11.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px;">${t('reviewer_notes_label')}${(action === 'REJECT' || action === 'CORRECTION_REQUIRED') ? ' *' : ''}</label>
+          <textarea id="kycActionReasonInput" rows="3" class="kyc-filter-input" placeholder="${t('reviewer_notes_label')}..."></textarea>
+        </div>
+      `;
+
+      openModal('kycActionModal');
     }
 
-    function rejectKycAction(uid) {
-      const reason = prompt('Enter rejection reason:');
-      if (reason) {
-        window.kisanDataStore.rejectKyc(uid, reason);
-        showToast(`User ${uid} rejected.`);
+    async function executeKycModalSubmit() {
+      const ctx = window._pendingKycModalCtx;
+      if (!ctx) return;
+      const t = (k) => window.kisanI18n.t(k);
+      const reason = (document.getElementById('kycActionReasonInput')?.value || '').trim();
+      const checkedFields = Array.from(document.querySelectorAll('.kyc-corr-field:checked')).map(el => el.value);
+
+      if (ctx.action === 'REJECT' && !reason) {
+        showToast(t('confirm_reject_reason_required'));
+        return;
+      }
+      if (ctx.action === 'CORRECTION_REQUIRED' && !reason) {
+        showToast(t('confirm_correction_reason_required'));
+        return;
+      }
+
+      const btn = document.getElementById('btnConfirmKycModal');
+      if (btn) btn.disabled = true;
+      try {
+        await window.kisanDataStore.kycReviewAction(ctx.uid, {
+          action: ctx.action,
+          reason: reason || (ctx.action === 'APPROVE' ? 'Verified and approved by officer.' : `${ctx.action} executed`),
+          notes: reason || `${ctx.action} executed`,
+          correction_fields: checkedFields
+        });
+        closeModal('kycActionModal');
+        showToast(`${ctx.action} completed for ${ctx.uid}`);
         renderActiveWorkspace();
+        if (document.getElementById('kycDrawer')?.classList.contains('open')) {
+          openKycDrawer(ctx.uid);
+        }
+      } catch (e) {
+        showToast(`Error: ${e.message}`);
+      } finally {
+        if (btn) btn.disabled = false;
       }
     }
 
-    function reassignPrompt(orderId) {
-      const newDriver = prompt(`Select new driver for Order #${orderId}:`, 'Karthik R. (Mahindra Bolero TN-39-AP-8812)');
-      if (newDriver) {
-        window.kisanDataStore.reassignDriver(orderId, newDriver);
-        showToast(`Order #${orderId} reassigned to ${newDriver}`);
+    async function assignKycReviewerAction(uid) {
+      const sel = document.getElementById('assignReviewerSelect');
+      if (!sel) return;
+      try {
+        await window.kisanDataStore.kycReviewAction(uid, {
+          action: 'ASSIGN_REVIEWER',
+          assigned_reviewer_id: sel.value,
+          notes: `Assigned verification reviewer to ${sel.value}`
+        });
+        showToast(`Reviewer assigned: ${sel.value}`);
+        openKycDrawer(uid);
         renderActiveWorkspace();
+      } catch (e) {
+        showToast(`Assign error: ${e.message}`);
       }
     }
 
-    function confirmQualityAction(crop, grade) {
-      window.kisanDataStore.confirmQualityGrade(crop, grade);
-      showToast(`Crop ${crop} locked as ${grade}`);
-      renderActiveWorkspace();
+    async function addKycNoteAction(uid) {
+      const inp = document.getElementById('kycInternalNoteInput');
+      const note = (inp?.value || '').trim();
+      if (!note) return;
+      try {
+        await window.kisanDataStore.kycReviewAction(uid, {
+          action: 'ADD_NOTE',
+          notes: note
+        });
+        if (inp) inp.value = '';
+        showToast('Internal note saved.');
+        openKycDrawer(uid);
+      } catch (e) {
+        showToast(`Note error: ${e.message}`);
+      }
     }
 
-    function verifyAuditChainAction() {
-      const res = window.kisanDataStore.verifyAuditChain();
-      showToast(`Audit Chain Verified: ${res.totalBlocks} Blocks Tamper-Free!`);
+    async function markUnderReviewAction(uid) {
+      try {
+        await window.kisanDataStore.kycReviewAction(uid, {
+          action: 'UNDER_REVIEW',
+          notes: 'Application moved to Under Review inspection.'
+        });
+        showToast(`Moved ${uid} to Under Review.`);
+        openKycDrawer(uid);
+        renderActiveWorkspace();
+      } catch (e) {
+        showToast(`Error: ${e.message}`);
+      }
+    }
+
+    async function approveKycAction(uid) {
+      openKycActionModal(uid, 'APPROVE');
+    }
+
+    async function rejectKycAction(uid) {
+      openKycActionModal(uid, 'REJECT');
+    }
+
+    async function needsInfoKycAction(uid) {
+      openKycActionModal(uid, 'CORRECTION_REQUIRED');
+    }
+
+    async function logSupportCallAction(uid) {
+      const outcome = prompt('Call Outcome (GOOD | NEEDS_FOLLOW_UP | NOT_SUITABLE):', 'GOOD');
+      if (!outcome) return;
+      const rating = prompt('Rating (1 to 5):', '5') || '5';
+      const notes = prompt('Verification Call Notes:', 'Spoke with partner, vehicle details and driving experience confirmed.') || '';
+      try {
+        await window.kisanDataStore.logPartnerSupportCall(uid, outcome.trim().toUpperCase(), rating, notes);
+        showToast(`Partner call outcome (${outcome}) recorded.`);
+        closeDrawer('kycDrawer');
+        renderActiveWorkspace();
+      } catch (e) {
+        showToast(`Call log error: ${e.message}`);
+      }
+    }
+
+    function resetDemoDataAction() {
+      const ds = window.kisanDataStore;
+      const i18n = window.kisanI18n;
+      const t = (k) => i18n.t(k);
+      if (ds.isProductionRealMode()) {
+        showToast(t('reset_demo_blocked_real'));
+        return;
+      }
+      document.getElementById('resetDemoEnvBadge').innerHTML = `<span class="status-dot"></span>${t('reset_demo_badge')}`;
+      document.getElementById('resetDemoModalTitle').innerText = t('reset_demo_title');
+      document.getElementById('resetDemoWarningText').innerText = t('reset_demo_warning');
+      document.getElementById('resetDemoCheckboxLabel').innerText = t('reset_demo_confirm_checkbox');
+      document.getElementById('btnExecuteResetDemo').innerText = t('reset_demo_btn');
+      document.getElementById('btnCancelResetDemo').innerText = t('cancel');
+      const cb = document.getElementById('resetDemoConfirmCheckbox');
+      if (cb) cb.checked = false;
+      const execBtn = document.getElementById('btnExecuteResetDemo');
+      if (execBtn) execBtn.disabled = true;
+      const statusEl = document.getElementById('resetDemoProgressStatus');
+      if (statusEl) { statusEl.style.display = 'none'; statusEl.innerText = ''; }
+      openModal('resetDemoModal');
+    }
+
+    async function executeDemoResetConfirmed() {
+      const t = (k) => window.kisanI18n.t(k);
+      const execBtn = document.getElementById('btnExecuteResetDemo');
+      const statusEl = document.getElementById('resetDemoProgressStatus');
+      if (execBtn) execBtn.disabled = true;
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.innerText = t('reset_demo_in_progress');
+      }
+      try {
+        const res = await window.kisanDataStore.resetDemoData();
+        closeModal('resetDemoModal');
+        closeAllModalsAndDrawers();
+        renderActiveWorkspace();
+        initRoleDropdown();
+        const cnt = res && res.counts ? ` (${res.counts.users || 0} users, ${res.counts.orders || 0} orders)` : '';
+        showToast(`${t('reset_demo_success')}${cnt}`);
+      } catch (e) {
+        if (statusEl) {
+          statusEl.style.color = '#DC2626';
+          statusEl.innerText = e.message;
+        }
+        showToast(`Reset error: ${e.message}`);
+      } finally {
+        if (execBtn) {
+          const cb = document.getElementById('resetDemoConfirmCheckbox');
+          execBtn.disabled = !(cb && cb.checked);
+        }
+      }
+    }
+
+    async function reassignPrompt(orderId) {
+      const partners = (window.kisanDataStore.users || []).filter(u => u.role === 'partner' && u.kycStatus === 'approved');
+      const suggestion = partners.length > 0 ? partners[0].uid : '';
+      const listHint = partners.slice(0, 5).map(p => `${p.uid}: ${p.name}`).join('\n');
+      const partnerId = prompt(`Enter verified Partner UID for Order #${orderId}:\n${listHint}`, suggestion);
+      if (!partnerId) return;
+      try {
+        await window.kisanDataStore.reassignDriver(orderId, partnerId.trim());
+        showToast(`Order #${orderId} assigned to ${partnerId.trim()}`);
+        renderActiveWorkspace();
+      } catch (e) {
+        showToast(`Assign error: ${e.message}`);
+      }
+    }
+
+    async function confirmQualityAction(corrId, grade) {
+      try {
+        await window.kisanDataStore.confirmQualityGrade(corrId, grade);
+        showToast(`Quality record ${corrId} locked as ${grade}`);
+        renderActiveWorkspace();
+      } catch (e) {
+        showToast(`Error: ${e.message}`);
+      }
+    }
+
+    async function verifyAuditChainAction() {
+      try {
+        const res = await window.kisanDataStore.verifyAuditChain();
+        if (res.is_chain_valid) {
+          showToast(`Audit Chain Verified: ${res.total_blocks} Blocks Tamper-Free!`);
+        } else {
+          showToast(`ALERT! Tamper detected at block ${res.broken_block_id}: ${res.reason}`);
+        }
+      } catch (e) {
+        showToast(`Audit verification error: ${e.message}`);
+      }
+    }
+
+    // Demo reset modal handlers defined above (resetDemoDataAction / executeDemoResetConfirmed)
+
+    async function saveBackendUrlAction() {
+      const inp = document.getElementById('backendUrlConfigInput');
+      if (!inp) return;
+      window.kisanDataStore.setApiBaseUrl(inp.value);
+      await refreshData();
+      _updateModeBanner();
+    }
+
+    async function saveAuthBackendUrlAction() {
+      const inp = document.getElementById('authBackendUrlInput');
+      if (!inp) return;
+      window.kisanDataStore.setApiBaseUrl(inp.value);
+      await window.kisanDataStore.syncWithBackend();
+      _updateModeBanner();
+      showToast(window.kisanDataStore.isLiveConnected
+        ? `Connected to ${window.kisanDataStore.getApiBaseUrl()}`
+        : `Server unreachable at ${window.kisanDataStore.getApiBaseUrl()}`);
+    }
+
+    async function resetBackendUrlAction() {
+      window.kisanDataStore.resetApiBaseUrl();
+      const authInp = document.getElementById('authBackendUrlInput');
+      if (authInp) authInp.value = window.kisanDataStore.getApiBaseUrl();
+      const ctrlInp = document.getElementById('backendUrlConfigInput');
+      if (ctrlInp) ctrlInp.value = window.kisanDataStore.getApiBaseUrl();
+      await window.kisanDataStore.syncWithBackend();
+      _updateModeBanner();
+      if (document.getElementById('appShell').style.display !== 'none') {
+        renderActiveWorkspace();
+      }
+      showToast(`Cloud backend reset to ${window.kisanDataStore.getApiBaseUrl()}`);
+    }
+
+    async function renderPublicVerifyLot(hash) {
+      const rawLot = hash.replace('#/verify/', '').replace('lot/', '');
+      const view = document.getElementById('workspaceView');
+      if (!view) return;
+      const base = window.kisanDataStore.getApiBaseUrl();
+      try {
+        const res = await fetch(`${base}/api/v1/lots/${encodeURIComponent(rawLot)}/verify`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Verification failed');
+        view.innerHTML = `
+          <div class="luxury-card" style="max-width: 680px; margin: 32px auto; padding: 32px;">
+            <span class="status-pill status-success"><span class="status-dot"></span>Verified Quality Passport</span>
+            <h2 style="font-size: 24px; font-weight: 800; margin-top: 10px;">Lot #${data.lot_number} • ${data.crop.en}</h2>
+            <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">Grade: <b>${data.grade}</b> • Quantity: <b>${data.quantity} ${data.unit}</b> • Origin: <b>${data.origin_location}</b></p>
+            <div style="margin-top: 16px; padding: 14px; background: #FAFAFA; border-radius: 10px; border: 1px solid var(--border-hairline); font-family: var(--font-mono); font-size: 11.5px;">
+              Producer: ${data.producer}<br/>Harvest Date: ${data.harvest_date}<br/>Photo Hash: ${data.photo_hash}
+            </div>
+          </div>`;
+      } catch (e) {
+        view.innerHTML = `<div class="luxury-card" style="max-width: 580px; margin: 40px auto; padding: 32px; text-align:center;"><h3>Lot Verification Unavailable</h3><p style="margin-top:8px; color:var(--text-secondary);">${e.message}</p></div>`;
+      }
     }
 
     function exportFinanceCsv() {
@@ -2690,15 +3685,40 @@
       showToast(`Locale switched to: ${lang.toUpperCase()}`);
     }
 
-    function updateLanguageLabels() {
-      const i18n = window.kisanI18n;
-      document.getElementById('appSubtitle').innerText = i18n.t('app_subtitle');
-      document.getElementById('lblViewingAs').innerText = i18n.t('viewing_as');
+    function toggleThemeMode() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const next = isDark ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('kisanai_admin_theme', next);
+      updateLanguageLabels();
     }
 
-    function refreshData() {
-      showToast("Syncing records from database...");
+    function updateLanguageLabels() {
+      const i18n = window.kisanI18n;
+      const t = (k) => i18n.t(k);
+      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = val; };
+      setTxt('appSubtitle', t('app_subtitle'));
+      setTxt('lblViewingAs', t('viewing_as'));
+      setTxt('btnRefreshData', t('refresh_data'));
+      setTxt('btnResetDemo', t('reset_demo_btn'));
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      setTxt('btnThemeToggle', isDark ? t('theme_light') : t('theme_dark'));
+      const authTitle = document.querySelector('#authScreen h2');
+      if (authTitle) authTitle.innerText = t('login_title');
+      const authSub = document.querySelector('#authScreen p');
+      if (authSub) authSub.innerText = t('login_subtitle');
+      const authSubmit = document.querySelector('#authLoginForm button[type="submit"]');
+      if (authSubmit) authSubmit.innerText = t('login_submit_btn');
+      _updateModeBanner();
+    }
+
+    async function refreshData() {
+      showToast("Syncing live records from shared backend...");
+      const ok = await window.kisanDataStore.syncWithBackend();
+      _updateModeBanner();
       renderActiveWorkspace();
+      initRoleDropdown();
+      showToast(ok ? "Synced with authoritative backend." : "Backend unreachable; showing cached sample view.");
     }
 
     function showToast(msg) {

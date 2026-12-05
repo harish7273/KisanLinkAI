@@ -1,34 +1,58 @@
 /**
- * KisanAI Enterprise Admin — Central Data Store & RBAC API Layer
- * Powered by production seed dataset (85 farmers, 85 buyers, 45 delivery partners, 415 orders, 65 crops),
- * live state management, AGMARK grading rules, reconciliation ledger, and SHA-256 chained audit logs.
+ * KisanAI Enterprise Admin — Central Data Store & Authoritative Backend API Client
+ * Connects directly to the shared KisanAI FastAPI Backend + SQLite/PostgreSQL database.
+ * Falls back cleanly to sample cache ONLY in explicitly flagged offline/sample mode.
  * ZERO EMOJI POLICY: Strictly uses clean SVG keys and formal terminology.
  */
 
 class KisanDataStore {
   constructor() {
-    this._loadSeedData();
-    this._initDisputes();
-    this._initSupportTickets();
-    this._initReconciliation();
-    this._initAuditLogs();
-    this._initNotifications();
-    this._initPlatformSettings();
+    this.isLiveConnected = false;
+    this.lastSyncError = null;
+    this.lastSyncAt = null;
+    this._syncInFlight = false;
+    this._demoResetInFlight = false;
+    this.backendHealth = { demo_open: true, data_mode: "sample", app_env: "production" };
+    this.liveOverview = null;
+    this.kycQueue = [];
+    this.roleMatrix = null;
+    this.listings = [];
+    this.demands = [];
+    this.auctions = [];
+    this.pools = [];
+    this.qualityScans = [];
+    this.qualityCorrections = [];
+    this.fraudFlags = [];
+    this.platformSettings = {
+      zeroCommissionPolicy: true,
+      logisticsSurgeMultiplier: 1.0,
+      agmarkPassThreshold: 90,
+      maintenanceMode: false,
+      autoPayoutThreshold: 25000,
+      gstRateLogistics: 18,
+      gstRateProduce: 0
+    };
+
+    // Check URL ?api= override cleanly
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const apiOverride = params.get("api");
+      if (apiOverride) {
+        localStorage.setItem("kisanai_api_base_url", apiOverride.replace(/\/+$/, ""));
+      }
+    } catch (_) {}
+
+    this._loadOfflineSampleFallback();
   }
 
-  _loadSeedData() {
+  _loadOfflineSampleFallback() {
     const raw = window.kisanSeedData || {};
-    
-    // 1. Crops Catalog (65 crops)
     this.crops = (raw.crops && raw.crops.length > 0) ? raw.crops : [
       { name: "Tomato", ta: "தக்காளி", hi: "टमाटर", cat: "Vegetables", unit: "kg", mandi: 28.0, direct: 36.0 },
       { name: "Onion", ta: "வெங்காயம்", hi: "प्याज", cat: "Vegetables", unit: "kg", mandi: 32.0, direct: 42.0 },
-      { name: "Potato", ta: "உருளைக்கிழங்கு", hi: "आलू", cat: "Vegetables", unit: "kg", mandi: 24.0, direct: 30.0 },
-      { name: "Banana (Robusta)", ta: "வாழை", hi: "केला", cat: "Fruits", unit: "kg", mandi: 34.0, direct: 44.0 },
-      { name: "Coconut", ta: "தேங்காய்", hi: "नारियल", cat: "Plantation", unit: "piece", mandi: 22.0, direct: 28.0 }
+      { name: "Potato", ta: "உருளைக்கிழங்கு", hi: "आलू", cat: "Vegetables", unit: "kg", mandi: 24.0, direct: 30.0 }
     ];
 
-    // Enrich crops with AGMARK Grading Standards
     this.gradingRules = {};
     this.crops.forEach(c => {
       this.gradingRules[c.name] = {
@@ -44,19 +68,18 @@ class KisanDataStore {
       };
     });
 
-    // 2. Farmers (85 verified producers)
-    this.farmers = (raw.farmers && raw.farmers.length > 0) ? raw.farmers : [];
-    // 3. Buyers (85 verified retailers / bulk purchasers)
-    this.buyers = (raw.buyers && raw.buyers.length > 0) ? raw.buyers : [];
-    // 4. Delivery Partners (45 verified commercial logistics providers)
-    this.deliveryPartners = (raw.delivery_partners && raw.delivery_partners.length > 0) ? raw.delivery_partners : [];
-
-    // Synthesize Master Users & Staff Directory
     this.users = [];
-    
-    // Add Farmers
-    this.farmers.forEach((f, idx) => {
-      const isPending = idx < 6;
+    this.orders = [];
+    this.disputes = [];
+    this.supportTickets = [];
+    this.payouts = [];
+    this.reconciliationRows = [];
+    this.auditLogs = [];
+    this.notifications = [];
+
+    // Populate offline sample cache ONLY if seed data script is loaded
+    (raw.farmers || []).forEach((f, idx) => {
+      const pending = idx < 6;
       this.users.push({
         uid: f.uid,
         name: f.name,
@@ -69,17 +92,19 @@ class KisanDataStore {
         acres: f.farmSizeAcres || 4.5,
         rating: f.rating || 4.8,
         trust: Math.round((f.rating || 4.8) * 20),
-        kycStatus: isPending ? "pending" : "approved",
-        verified: !isPending,
-        docs: ["Aadhaar Card", "Land Patta Extract (" + (f.farmSizeAcres || 4.5) + " Acres)", "Chitta Deed"],
-        walletBalance: Math.floor(12000 + (f.totalOrdersCompleted || 10) * 420),
-        completedOrders: f.totalOrdersCompleted || 12,
-        joinedAt: f.createdAt ? f.createdAt.slice(0, 10) : "2026-03-15"
+        kycStatus: pending ? "pending" : "approved",
+        rawKycStatus: pending ? "UNDER_REVIEW" : "APPROVED",
+        verified: !pending,
+        docs: ["Aadhaar Card", "Land Patta Extract", "Farm Photo"],
+        documents: [],
+        walletBalance: 0,
+        isSample: true,
+        joinedAt: (f.createdAt || "").slice(0, 10)
       });
     });
 
-    // Add Buyers
-    this.buyers.forEach(b => {
+    (raw.buyers || []).forEach((b, idx) => {
+      const pending = idx < 2;
       this.users.push({
         uid: b.uid,
         name: b.name,
@@ -89,21 +114,20 @@ class KisanDataStore {
         district: b.district,
         lat: b.lat,
         lng: b.lng,
-        acres: 0,
         rating: b.rating || 4.9,
         trust: Math.round((b.rating || 4.9) * 20),
-        kycStatus: "approved",
-        verified: true,
-        docs: ["GSTIN Entity Certificate", "FSSAI License", "PAN Card"],
-        walletBalance: Math.floor(45000 + Math.random() * 80000),
-        completedOrders: b.totalOrdersPlaced || 34,
-        joinedAt: "2026-01-20"
+        kycStatus: pending ? "pending" : "approved",
+        rawKycStatus: pending ? "UNDER_REVIEW" : "APPROVED",
+        verified: !pending,
+        docs: ["Business GSTIN", "ID Proof"],
+        documents: [],
+        walletBalance: 500000,
+        isSample: true
       });
     });
 
-    // Add Delivery Partners
-    this.deliveryPartners.forEach((p, idx) => {
-      const isPending = idx < 2;
+    (raw.delivery_partners || []).forEach((p, idx) => {
+      const pending = idx < 2;
       this.users.push({
         uid: p.uid,
         name: p.name,
@@ -113,699 +137,688 @@ class KisanDataStore {
         district: p.district,
         lat: p.lat,
         lng: p.lng,
-        acres: 0,
         rating: p.rating || 4.85,
         trust: Math.round((p.rating || 4.85) * 20),
-        kycStatus: isPending ? "pending" : "approved",
-        verified: !isPending,
-        docs: ["Commercial Driving Licence", "Vehicle RC (" + (p.vehicleType || "Tata Ace") + ")", "Commercial Goods Insurance"],
+        kycStatus: pending ? "pending" : "approved",
+        rawKycStatus: pending ? "UNDER_REVIEW" : "APPROVED",
+        supportCallStatus: pending ? "PENDING" : "COMPLETED",
+        verified: !pending,
+        docs: ["Driving Licence", "Vehicle RC (" + (p.vehicleType || "Tata Ace") + ")"],
+        documents: [],
         vehicleType: p.vehicleType || "Tata Ace Reefer 2.2T",
-        vehicleCategory: p.vehicleCategory || "mini_truck",
         vehiclePlate: p.vehiclePlate || "TN-38-BZ-4412",
-        walletBalance: Math.floor(8000 + Math.random() * 14000),
-        completedOrders: p.totalTripsCompleted || 48,
-        joinedAt: "2026-02-14"
+        isSample: true
       });
     });
 
-    // Add KisanAI Staff
-    const staffList = [
-      { uid: "EMP-HQ-001", name: "Directorate Officer", role: "staff", dept: "Central Governance", phone: "+91 94421 00001", location: "KisanAI HQ, Coimbatore", district: "Coimbatore", rating: 5.0, trust: 100, kycStatus: "approved", verified: true, docs: ["Official Staff Credential", "System Security Access Token"], walletBalance: 0, completedOrders: 0, joinedAt: "2025-08-01" },
-      { uid: "EMP-OPS-042", name: "Karthikeyan P.", role: "staff", dept: "Operations Command", phone: "+91 98944 88201", location: "Dispatch Yard, Tiruppur", district: "Tiruppur", rating: 4.9, trust: 98, kycStatus: "approved", verified: true, docs: ["Staff Credential", "Logistics Safety Certification"], walletBalance: 0, completedOrders: 0, joinedAt: "2025-11-10" },
-      { uid: "EMP-SUP-108", name: "Divya Balan", role: "staff", dept: "Support & SLA", phone: "+91 97861 33412", location: "Support Center, Pollachi", district: "Coimbatore", rating: 4.95, trust: 99, kycStatus: "approved", verified: true, docs: ["Staff Credential", "Customer Escalation Clearance"], walletBalance: 0, completedOrders: 0, joinedAt: "2026-01-05" },
-      { uid: "EMP-AGR-019", name: "Dr. Priya Sundaram", role: "staff", dept: "Quality & Agronomy", phone: "+91 94430 77124", location: "Agronomy Lab, Coimbatore", district: "Coimbatore", rating: 5.0, trust: 100, kycStatus: "approved", verified: true, docs: ["Staff Credential", "ICAR Agronomy Doctorate"], walletBalance: 0, completedOrders: 0, joinedAt: "2025-09-12" },
-      { uid: "EMP-FIN-007", name: "Venkatesh Raman", role: "staff", dept: "Treasury & Finance", phone: "+91 98422 66500", location: "KisanAI HQ, Coimbatore", district: "Coimbatore", rating: 5.0, trust: 100, kycStatus: "approved", verified: true, docs: ["Staff Credential", "Chartered Accountant License"], walletBalance: 0, completedOrders: 0, joinedAt: "2025-07-20" },
-      { uid: "EMP-FLD-053", name: "Anitha Muthukumar", role: "staff", dept: "Field Verification", phone: "+91 96555 44219", location: "Field Office, Udumalpet", district: "Tiruppur", rating: 4.9, trust: 97, kycStatus: "approved", verified: true, docs: ["Staff Credential", "Land Revenue Surveyor Badge"], walletBalance: 0, completedOrders: 0, joinedAt: "2026-02-01" }
-    ];
-    staffList.forEach(s => this.users.push(s));
+    const statusMap = {
+      posted: "Posted",
+      accepted: "Accepted",
+      assigned: "Assigned",
+      in_transit: "In Transit",
+      delivered: "Delivered",
+      cancelled: "Cancelled",
+      disputed: "Disputed"
+    };
 
-    // 5. Orders (415 verified orders across all 7 statuses)
-    this.orders = (raw.orders && raw.orders.length > 0) ? raw.orders.map(o => {
-      // Map properties to standardized UI format
-      const primaryItem = (o.items && o.items.length > 0) ? o.items[0] : { cropName: "Tomato", quantity: 500, unit: "kg", pricePerUnit: 32 };
-      const statusMap = {
-        posted: "Posted",
-        accepted: "Accepted",
-        assigned: "Assigned",
-        in_transit: "In Transit",
-        delivered: "Delivered",
-        cancelled: "Cancelled",
-        disputed: "Disputed"
-      };
+    (raw.orders || []).forEach(o => {
+      const item = (o.items && o.items.length > 0) ? o.items[0] : { cropName: "Tomato", quantity: 500, unit: "kg", pricePerUnit: 32 };
       const uiStatus = statusMap[o.lifecycleStatus || o.orderStatus] || "In Transit";
-
-      return {
+      const amt = o.totalAmount || (item.quantity * item.pricePerUnit);
+      this.orders.push({
         orderId: o.orderId || o.id,
         status: uiStatus,
-        lifecycleStatus: o.lifecycleStatus || o.orderStatus || "in_transit",
-        farmer: o.farmerName || "Ramasamy Kandasamy",
-        farmerId: o.farmerId || "farmer_001",
+        lifecycleStatus: (o.lifecycleStatus || o.orderStatus || "IN_TRANSIT").toUpperCase(),
+        farmer: o.farmerName || "Farmer",
+        farmerId: o.farmerId,
         farmerLocation: o.farmerLocation || "Udumalpet Farm",
-        farmerPhone: "+91 98422 10982",
-        pickupLat: (o.farmerDistrict === "Tiruppur") ? 10.5844 : 10.6609,
-        pickupLng: (o.farmerDistrict === "Tiruppur") ? 77.2476 : 77.0048,
-        buyer: o.buyerName || "Annapoorna Supermarkets Ltd",
-        buyerId: o.buyerId || "buyer_001",
-        deliveryAddress: o.deliveryAddress || "R.S. Puram Mandi, Coimbatore",
-        buyerPhone: o.buyerPhone || "+91 94430 88219",
-        dropLat: 11.0089,
-        dropLng: 76.9532,
-        driver: o.deliveryPartnerName || "Manikandan S.",
-        driverPhone: o.deliveryPartnerPhone || "+91 98944 67123",
-        driverVehicle: o.deliveryPartnerVehicle || "Tata Ace Reefer 2.2T (TN-38-BZ-4412)",
-        vehicleType: o.deliveryPartnerVehicle || "Tata Ace Reefer 2.2T",
-        crop: primaryItem.cropName || "Tomato",
-        cropTamil: primaryItem.cropTamil || "தக்காளி",
-        cropHindi: primaryItem.cropHindi || "टमाटर",
-        qty: `${primaryItem.quantity} ${primaryItem.unit}`,
-        rate: `₹${primaryItem.pricePerUnit}/${primaryItem.unit}`,
-        gross: `₹${(o.totalAmount || (primaryItem.quantity * primaryItem.pricePerUnit)).toLocaleString('en-IN')}`,
-        rawAmount: o.totalAmount || (primaryItem.quantity * primaryItem.pricePerUnit),
-        subtotal: o.subtotal || (primaryItem.quantity * primaryItem.pricePerUnit),
-        deliveryFee: o.deliveryFee || 450,
-        platformFee: 0,
-        reeferTemp: (o.deliveryPartnerVehicle && o.deliveryPartnerVehicle.toLowerCase().includes("reefer")) ? "3.8°C" : "Ambient",
-        etaMinutes: o.etaMinutes || 35,
-        distanceKm: o.distanceKm || 54.2,
-        pickupOtp: o.pickupOtp || "4821",
-        deliveryOtp: o.deliveryOtp || "1016",
-        paymentStatus: o.paymentStatus || "Escrow Secured",
-        paymentMethod: o.paymentMethod || "UPI Instant Mandate",
-        qualityGrade: primaryItem.qualityGrade || "AGMARK Grade A Certified",
-        certificateId: primaryItem.certificateId || `CERT-${(o.orderId || "1001").replace('ORD-', '')}`,
-        podSigned: uiStatus === "Delivered",
-        createdAt: o.createdAt || "2026-10-21 08:30",
-        updatedAt: o.updatedAt || "2026-10-21 09:15"
-      };
-    }) : [];
-
-    // Ensure we have active in-transit orders with live coordinates for Udumalpet -> Ukkadam, Pollachi -> Coimbatore, Tiruppur -> Erode
-    this._ensureLiveTelematicsOrders();
-  }
-
-  _ensureLiveTelematicsOrders() {
-    const highwayRoutes = [
-      {
-        orderId: "ORD-LIVE-01",
-        status: "In Transit",
-        farmer: "Ramasamy Kandasamy (Udumalpet)",
-        farmerLocation: "Kaniyur Vegetable Farm, Udumalpet",
         pickupLat: 10.5844,
         pickupLng: 77.2476,
-        buyer: "Annapoorna Supermarkets (Ukkadam Branch)",
-        deliveryAddress: "Ukkadam Wholesale Produce Terminal, Coimbatore",
-        dropLat: 10.9925,
-        dropLng: 76.9614,
-        driver: "Manikandan S.",
-        driverPhone: "+91 98944 67123",
-        vehicleType: "Tata Ace Reefer 2.2T (TN-38-BZ-4412)",
-        crop: "Tomato (Hybrid Super)",
-        qty: "1,200 kg",
-        gross: "₹36,000",
-        rawAmount: 36000,
-        reeferTemp: "3.8°C",
-        distanceKm: 68.4,
-        etaMinutes: 44,
-        pickupOtp: "8821",
-        deliveryOtp: "4190",
-        paymentStatus: "Escrow Secured",
-        qualityGrade: "AGMARK Grade A Certified"
-      },
-      {
-        orderId: "ORD-LIVE-02",
-        status: "In Transit",
-        farmer: "Murugan Selvakumar (Pollachi)",
-        farmerLocation: "Anaimalai Valley Farm, Pollachi",
-        pickupLat: 10.6609,
-        pickupLng: 77.0048,
-        buyer: "Kovai Fresh Mart Central",
-        deliveryAddress: "Gandhipuram Market Hub, Coimbatore",
-        dropLat: 11.0168,
-        dropLng: 76.9558,
-        driver: "Senthil Kumar V.",
-        driverPhone: "+91 97881 22341",
-        vehicleType: "Tata Ace 1.5T (TN-37-CZ-1904)",
-        crop: "Grand Naine Banana",
-        qty: "2,000 kg",
-        gross: "₹48,000",
-        rawAmount: 48000,
-        reeferTemp: "Ambient",
-        distanceKm: 41.2,
-        etaMinutes: 28,
-        pickupOtp: "3319",
-        deliveryOtp: "7742",
-        paymentStatus: "Escrow Secured",
-        qualityGrade: "AGMARK Grade A Certified"
-      },
-      {
-        orderId: "ORD-LIVE-03",
-        status: "In Transit",
-        farmer: "K. Muthusamy (Tiruppur)",
-        farmerLocation: "Kangeyam Agro Hub, Tiruppur",
-        pickupLat: 11.0055,
-        pickupLng: 77.5583,
-        buyer: "Erode Central Agro Market",
-        deliveryAddress: "Perundurai Road Market, Erode",
-        dropLat: 11.3410,
-        dropLng: 77.7172,
-        driver: "Karthik Ravichandran",
-        driverPhone: "+91 97500 33812",
-        vehicleType: "Mahindra Bolero Maxi Truck (TN-39-AP-8812)",
-        crop: "Shallots (Small Onion)",
-        qty: "800 kg",
-        gross: "₹38,400",
-        rawAmount: 38400,
-        reeferTemp: "Ambient",
-        distanceKm: 52.8,
-        etaMinutes: 38,
-        pickupOtp: "9012",
-        deliveryOtp: "6514",
-        paymentStatus: "Escrow Secured",
-        qualityGrade: "AGMARK Grade A Certified"
-      }
-    ];
-
-    highwayRoutes.forEach(route => {
-      const idx = this.orders.findIndex(o => o.orderId === route.orderId);
-      if (idx >= 0) {
-        this.orders[idx] = route;
-      } else {
-        this.orders.unshift(route);
-      }
+        buyer: o.buyerName || "Buyer",
+        buyerId: o.buyerId,
+        deliveryAddress: o.deliveryAddress || "Coimbatore Market",
+        dropLat: 11.0089,
+        dropLng: 76.9532,
+        driver: o.deliveryPartnerName || "Unassigned",
+        vehicleType: o.deliveryPartnerVehicle || "Tata Ace",
+        crop: item.cropName || "Tomato",
+        qty: `${item.quantity} ${item.unit || "kg"}`,
+        gross: `₹${Number(amt).toLocaleString("en-IN")}`,
+        rawAmount: amt,
+        pickupOtp: o.pickupOtp || "1923",
+        deliveryOtp: o.deliveryOtp || "4821",
+        distanceKm: o.distanceKm || 45.0,
+        etaMinutes: o.etaMinutes || 50,
+        paymentStatus: o.paymentStatus || "Escrow Secured",
+        createdAt: o.createdAt
+      });
     });
   }
 
-  _initDisputes() {
-    this.disputes = [
-      {
-        id: "DSP-2026-104",
-        orderId: "ORD-LIVE-01",
-        complainant: "Annapoorna Supermarkets Ltd",
-        complainantRole: "buyer",
-        against: "Manikandan S. (Driver)",
-        againstRole: "partner",
-        category: "Cold Chain Temperature Excursion",
-        reason: "Reefer temperature spiked to 7.8°C for 22 minutes on NH-83 due to auxiliary battery trip.",
-        evidence: "IoT datalogger graph shows excursion at 09:14 AM near Pollachi bypass.",
-        claimAmount: "₹4,200",
-        status: "Open",
-        priority: "High",
-        time: "32 mins ago",
-        resolutionRecommendation: "Inspect produce at Ukkadam gate. If firmness is preserved, release full payment; otherwise deduct ₹1,200 temperature SLA penalty."
-      },
-      {
-        id: "DSP-2026-103",
-        orderId: "ORD-1014",
-        complainant: "Nilgiris Fresh Stores",
-        complainantRole: "buyer",
-        against: "Palanisamy Muthusamy (Farmer)",
-        againstRole: "farmer",
-        category: "Produce Grade Variance",
-        reason: "Consignment had 7.2% mechanical skin bruising vs certified Grade A threshold (max 2.0%).",
-        evidence: "Comparative photos: Farmgate AI scan vs destination receiving bay scan.",
-        claimAmount: "₹2,800",
-        status: "In Review",
-        priority: "Medium",
-        time: "2 hours ago",
-        resolutionRecommendation: "Downgrade lot from Grade A to Grade B Culinary. Apply 6% price adjustment (₹1,440 refund to buyer)."
-      },
-      {
-        id: "DSP-2026-102",
-        orderId: "ORD-1028",
-        complainant: "Kovai Agro Mart",
-        complainantRole: "buyer",
-        against: "Prabu Arumugam (Driver)",
-        againstRole: "partner",
-        category: "Dispatch Delay",
-        reason: "Consignment arrived 55 minutes beyond agreed delivery window, causing missing early morning retail slot.",
-        evidence: "GPS telemetry log confirms 40 min stationary status at fuel pump.",
-        claimAmount: "₹1,500",
-        status: "Resolved",
-        priority: "Low",
-        time: "Yesterday, 04:30 PM",
-        resolutionRecommendation: "Resolved: Driver provided mechanical puncture repair bill. ₹500 goodwill credit granted to buyer from platform reserve."
+  getDefaultCloudUrl() {
+    return "https://kisanlinkai-backend.onrender.com";
+  }
+
+  getApiBaseUrl() {
+    if (window.KISAN_API_BASE_URL) return window.KISAN_API_BASE_URL;
+    try {
+      const saved = localStorage.getItem("kisanai_api_base_url");
+      if (saved) return saved;
+    } catch (_) {}
+    if (this._activeCloudUrl) return this._activeCloudUrl;
+    return this.getDefaultCloudUrl();
+  }
+
+  setApiBaseUrl(url) {
+    const cleaned = String(url || "").trim().replace(/\/+$/, "");
+    if (cleaned) {
+      localStorage.setItem("kisanai_api_base_url", cleaned);
+      this._activeCloudUrl = cleaned;
+    } else {
+      localStorage.removeItem("kisanai_api_base_url");
+      this._activeCloudUrl = null;
+    }
+  }
+
+  resetApiBaseUrl() {
+    this.setApiBaseUrl("");
+  }
+
+  _hasStaffToken() {
+    try {
+      const raw = localStorage.getItem("kisanai_admin_session");
+      if (!raw) return false;
+      const s = JSON.parse(raw);
+      return !!(s && s.token);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  isProductionRealMode() {
+    return (
+      (this.backendHealth && this.backendHealth.data_mode === "real") ||
+      (this.backendHealth && this.backendHealth.demo_open === false)
+    );
+  }
+
+  normalizeKycUiStatus(rawStatus, isActive = true) {
+    const code = String(rawStatus || "PENDING_VERIFICATION").trim().toUpperCase();
+    if (!isActive || code === "SUSPENDED") return "suspended";
+    if (code === "APPROVED") return "approved";
+    if (code === "REJECTED") return "rejected";
+    if (code === "CORRECTION_REQUIRED" || code === "NEEDS_INFO") return "correction_required";
+    if (code === "UNDER_REVIEW") return "under_review";
+    return "pending";
+  }
+
+  _authHeaders(extra = {}) {
+    const headers = { "Content-Type": "application/json", ...extra };
+    try {
+      const raw = localStorage.getItem("kisanai_admin_session");
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s && s.token) {
+          headers["Authorization"] = `Bearer ${s.token}`;
+        }
       }
-    ];
+    } catch (_) {}
+    return headers;
   }
 
-  _initSupportTickets() {
-    this.supportTickets = [
-      {
-        id: "TCK-2026-501",
-        user: "Ramasamy Kandasamy (Farmer)",
-        userId: "USR-TN-901",
-        subject: "Early Blight spray advisory required for 4.5 acre tomato lot before monsoon shower",
-        category: "Agronomy Advisory",
-        slaMinutes: 14,
-        priority: "Urgent",
-        status: "Open",
-        time: "12 mins ago",
-        messages: [
-          { sender: "Ramasamy K.", role: "farmer", time: "10:18 AM", text: "வணக்கம் ஐயா. அடுத்த 2 நாட்களில் மழை வரும் என்று வானிலை செய்தி காட்டுகிறது. என் தக்காளி பயிருக்கு Mancozeb மருந்து எப்போது தெளிக்க வேண்டும்?" },
-          { sender: "KisanAI AI Assistant", role: "system", time: "10:19 AM", text: "தானியங்கி பரிந்துரை: மழைக்கு 6 மணி நேரத்திற்கு முன் தெளிக்க வேண்டும். இலைகளின் அடிப்பகுதியில் ஒட்டும் திரவம் சேர்த்து தெளிக்கவும்." }
-        ]
-      },
-      {
-        id: "TCK-2026-502",
-        user: "Annapoorna Supermarkets (Buyer)",
-        userId: "USR-TN-903",
-        subject: "Requesting reefer sensor telemetry CSV download for Consignment #ORD-LIVE-01",
-        category: "Logistics Telematics",
-        slaMinutes: 38,
-        priority: "Normal",
-        status: "In Progress",
-        time: "25 mins ago",
-        messages: [
-          { sender: "Annapoorna Quality Desk", role: "buyer", time: "09:55 AM", text: "We need the complete 1-minute interval temperature log for the tomato batch coming from Udumalpet for our internal FSSAI cold chain compliance." }
-        ]
-      },
-      {
-        id: "TCK-2026-503",
-        user: "Karthik Ravichandran (Driver)",
-        userId: "USR-TN-906",
-        subject: "Delivery OTP confirmation failure at Kangeyam gate due to buyer cell coverage",
-        category: "Delivery OTP",
-        slaMinutes: 8,
-        priority: "Urgent",
-        status: "Open",
-        time: "5 mins ago",
-        messages: [
-          { sender: "Karthik R.", role: "partner", time: "10:25 AM", text: "The store manager is not receiving the OTP SMS due to poor tower signal inside the warehouse basement. Need dispatch desk override." }
-        ]
+  async _apiFetch(path, options = {}) {
+    const base = this.getApiBaseUrl();
+    const res = await fetch(`${base}${path}`, {
+      ...options,
+      headers: this._authHeaders(options.headers || {}),
+      signal: options.signal || AbortSignal.timeout(25000)
+    });
+    const text = await res.text();
+    let body = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch (_) {
+      body = text;
+    }
+    if (!res.ok) {
+      const msg = (body && body.detail) ? body.detail : `HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    return body;
+  }
+
+  async syncWithBackend() {
+    const candidates = [this.getApiBaseUrl()];
+    const hasOverride = (() => {
+      try {
+        return !!(window.KISAN_API_BASE_URL || localStorage.getItem("kisanai_api_base_url"));
+      } catch (_) {
+        return !!window.KISAN_API_BASE_URL;
       }
-    ];
-  }
+    })();
+    if (!hasOverride && !candidates.includes("https://kisanai-cloud-api.onrender.com")) {
+      candidates.push("https://kisanai-cloud-api.onrender.com");
+    }
 
-  _initReconciliation() {
-    this.payouts = [
-      { id: "PO-8901", name: "Ramasamy Kandasamy", amount: "₹34,200", method: "UPI Instant", target: "ramasamy@oksbi", status: "Approved", utr: "UPI611029482104", time: "Today, 10:14 AM" },
-      { id: "PO-8902", name: "Murugan Selvakumar", amount: "₹45,600", method: "NEFT / IMPS", target: "HDFC0001421 • A/C 9942", status: "Approved", utr: "NEFT20261021448", time: "Today, 10:45 AM" },
-      { id: "PO-8903", name: "Manikandan S. (Driver)", amount: "₹1,850", method: "UPI Instant", target: "manikandan@okaxis", status: "Pending", utr: null, time: "Today, 11:20 AM" },
-      { id: "PO-8904", name: "Karthik R. (Driver)", amount: "₹2,100", method: "IMPS", target: "ICIC0000982 • A/C 7712", status: "Pending", utr: null, time: "Today, 11:40 AM" },
-      { id: "PO-8905", name: "K. Muthusamy", amount: "₹36,480", method: "UPI Instant", target: "muthusamy@okicici", status: "Approved", utr: "UPI611029991208", time: "Today, 09:30 AM" }
-    ];
-
-    this.reconciliationRows = [
-      {
-        orderId: "ORD-LIVE-01",
-        buyerName: "Annapoorna Supermarkets Ltd",
-        grossAmount: 36000,
-        farmerShare: 34200,
-        logisticsShare: 1800,
-        platformCommission: 0,
-        cgstLogistics: 81, // 9% of logistics fee 900 taxable
-        sgstLogistics: 81,
-        produceGst: 0, // 0% on fresh farm produce
-        hsnCode: "0702 (Tomatoes)",
-        sacCode: "9965 (Goods Transport)",
-        escrowUtr: "UPI-ESC-882104",
-        payoutUtr: "UPI611029482104",
-        status: "Matched & Balanced",
-        date: "2026-10-21"
-      },
-      {
-        orderId: "ORD-LIVE-02",
-        buyerName: "Kovai Fresh Mart Central",
-        grossAmount: 48000,
-        farmerShare: 45600,
-        logisticsShare: 2400,
-        platformCommission: 0,
-        cgstLogistics: 108,
-        sgstLogistics: 108,
-        produceGst: 0,
-        hsnCode: "0803 (Bananas)",
-        sacCode: "9965 (Goods Transport)",
-        escrowUtr: "UPI-ESC-994102",
-        payoutUtr: "NEFT20261021448",
-        status: "Matched & Balanced",
-        date: "2026-10-21"
-      },
-      {
-        orderId: "ORD-LIVE-03",
-        buyerName: "Erode Central Agro Market",
-        grossAmount: 38400,
-        farmerShare: 36480,
-        logisticsShare: 1920,
-        platformCommission: 0,
-        cgstLogistics: 86.4,
-        sgstLogistics: 86.4,
-        produceGst: 0,
-        hsnCode: "0703 (Shallots)",
-        sacCode: "9965 (Goods Transport)",
-        escrowUtr: "UPI-ESC-771920",
-        payoutUtr: "UPI611029991208",
-        status: "Matched & Balanced",
-        date: "2026-10-21"
+    let healthRes = null;
+    let resolvedBase = candidates[0];
+    try {
+      for (const candidate of candidates) {
+        try {
+          const res = await fetch(`${candidate}/health`, { signal: AbortSignal.timeout(20000) });
+          if (res.ok) {
+            healthRes = res;
+            resolvedBase = candidate;
+            this._activeCloudUrl = candidate;
+            break;
+          }
+          resolvedBase = candidate;
+          healthRes = res;
+        } catch (_) {}
       }
-    ];
-  }
-
-  _initAuditLogs() {
-    this.auditLogs = [
-      {
-        id: "AUD-1005",
-        timestamp: "2026-10-21 11:20:14",
-        actor: "FINANCE_OFFICER",
-        actorName: "Venkatesh Raman",
-        action: "RELEASE_PAYOUT",
-        target: "PO-8902",
-        details: "Released ₹45,600 to Murugan Selvakumar via NEFT UTR NEFT20261021448.",
-        prevHash: "6c2b189a0f443b74e89f8902e88a912c",
-        blockHash: "9e3a1f88c7401d22bc304419ad22091b"
-      },
-      {
-        id: "AUD-1004",
-        timestamp: "2026-10-21 10:48:02",
-        actor: "QUALITY_OFFICER",
-        actorName: "Dr. Priya Sundaram",
-        action: "HITL_QUALITY_VERIFIED",
-        target: "CERT-9408",
-        details: "Human-in-the-loop review certified Banana lot #ORD-LIVE-02 as AGMARK Grade A.",
-        prevHash: "3f9901ad28b80911ca76510982bc0123",
-        blockHash: "6c2b189a0f443b74e89f8902e88a912c"
-      },
-      {
-        id: "AUD-1003",
-        timestamp: "2026-10-21 10:15:33",
-        actor: "OPS_MANAGER",
-        actorName: "Karthikeyan P.",
-        action: "DISPATCH_AUTHORIZED",
-        target: "ORD-LIVE-01",
-        details: "Authorized Reefer Tata Ace TN-38-BZ-4412 dispatch from Udumalpet to Ukkadam.",
-        prevHash: "0a112233445566778899aabbccddeeff",
-        blockHash: "3f9901ad28b80911ca76510982bc0123"
-      },
-      {
-        id: "AUD-1002",
-        timestamp: "2026-10-21 09:30:11",
-        actor: "FIELD_OFFICER",
-        actorName: "Anitha Muthukumar",
-        action: "APPROVE_KYC",
-        target: "USR-TN-901",
-        details: "Verified Land Patta #7412 and granted verified green badge to Ramasamy Kandasamy.",
-        prevHash: "00000000000000000000000000000000",
-        blockHash: "0a112233445566778899aabbccddeeff"
+      if (!healthRes || !healthRes.ok) {
+        this.isLiveConnected = false;
+        this.lastSyncError = healthRes ? `Backend returned HTTP ${healthRes.status}` : `Unable to reach ${candidates[0]}`;
+        return false;
       }
-    ];
-  }
-
-  _initNotifications() {
-    this.notifications = [
-      {
-        id: "NOTIF-01",
-        type: "warning",
-        title: "Cold Chain Temperature Excursion",
-        message: "Reefer vehicle #TN-38-BZ-4412 reached 7.8°C near Pollachi bypass. Telematics driver ping sent.",
-        time: "32m ago",
-        read: false,
-        route: "#/admin/operations"
-      },
-      {
-        id: "NOTIF-02",
-        type: "info",
-        title: "High Demand Cluster Alert",
-        message: "Coimbatore Central Wholesale Mandi posted 2,400 kg open hybrid tomato demand.",
-        time: "1h ago",
-        read: false,
-        route: "#/admin/executive"
-      },
-      {
-        id: "NOTIF-03",
-        type: "success",
-        title: "GST Settlement Reconciled",
-        message: "₹1,22,400 daily escrow batch balanced with 0 discrepancies against Bank statement.",
-        time: "2h ago",
-        read: true,
-        route: "#/admin/finance?tab=reconciliation"
-      },
-      {
-        id: "NOTIF-04",
-        type: "warning",
-        title: "Pending High-Priority Dispute",
-        message: "Dispute #DSP-2026-104 requires mediation within 28 minutes SLA window.",
-        time: "35m ago",
-        read: false,
-        route: "#/admin/disputes"
+      const base = resolvedBase;
+      this.backendHealth = await healthRes.json();
+      if (window.kisanRoleStore && typeof window.kisanRoleStore.syncSecurityMode === "function") {
+        let authRole = null;
+        try {
+          const sess = JSON.parse(localStorage.getItem("kisanai_admin_session") || "null");
+          if (sess && sess.staff_role) {
+            authRole = sess.staff_role === "founder" ? "super_admin" : sess.staff_role;
+          }
+        } catch (_) {}
+        window.kisanRoleStore.syncSecurityMode(this.backendHealth, authRole);
       }
-    ];
+
+      const fetches = [
+        this._apiFetch("/api/v1/admin/overview"),
+        this._apiFetch("/api/v1/admin/users?limit=300"),
+        this._apiFetch("/api/v1/orders?limit=200"),
+        this._apiFetch("/api/v1/listings?include_paused=true&limit=150"),
+        this._apiFetch("/api/v1/demands"),
+        this._apiFetch("/api/v1/auctions"),
+        this._apiFetch("/api/v1/pools"),
+        this._apiFetch("/api/v1/admin/payouts"),
+        this._apiFetch("/api/v1/admin/reconciliation?limit=100"),
+        this._apiFetch("/api/v1/disputes"),
+        this._apiFetch("/api/v1/support/tickets"),
+        this._apiFetch("/api/v1/quality/scans?limit=50"),
+        this._apiFetch("/api/v1/quality/corrections"),
+        this._apiFetch("/api/v1/admin/audit-logs?limit=100"),
+        this._apiFetch("/api/v1/admin/fraud/flags"),
+        this._apiFetch("/api/v1/crops")
+      ];
+      if (this._hasStaffToken()) {
+        fetches.push(this._apiFetch("/api/v1/kyc/queue?status=ALL&limit=300"));
+        fetches.push(this._apiFetch("/api/v1/staff/role-matrix"));
+      }
+      const results = await Promise.allSettled(fetches);
+
+      const val = (i) => (results[i] && results[i].status === "fulfilled" ? results[i].value : null);
+
+      if (val(0)) this.liveOverview = val(0);
+
+      const liveUsers = val(1);
+      if (Array.isArray(liveUsers)) {
+        this.users = liveUsers.map(u => {
+          const roleUi = u.role === "delivery_partner" ? "partner" : u.role;
+          const kycRaw = (u.kyc_status || "PENDING_VERIFICATION").toUpperCase();
+          const isActive = u.is_active !== 0 && u.is_active !== false;
+          const kycUi = this.normalizeKycUiStatus(kycRaw, isActive);
+          const docs = (u.documents && u.documents.length > 0)
+            ? u.documents.map(d => `${d.doc_type}${d.masked_number ? " (" + d.masked_number + ")" : ""}`)
+            : [];
+          return {
+            uid: u.id,
+            name: u.name,
+            role: roleUi,
+            rawRole: u.role,
+            phone: u.role === "staff" && u.staff_role === "founder" ? "Protected" : u.phone,
+            email: u.email || "",
+            applicationRef: u.application_ref || "",
+            phoneVerified: u.phone_verified === 1 || u.phone_verified === true,
+            isActive: isActive,
+            location: u.farm_village || u.buyer_address || u.department || u.farm_district || u.district || "Tamil Nadu",
+            district: u.farm_district || u.district || "Coimbatore",
+            state: u.state || "Tamil Nadu",
+            lat: u.farm_lat || 10.993,
+            lng: u.farm_lng || 76.96,
+            acres: u.farm_size_acres || 0,
+            gstin: u.gstin || "",
+            buyerType: u.buyer_type || "",
+            buyerTypeOther: u.buyer_type_other || "",
+            vehicleCategory: u.vehicle_category || "",
+            vehicleType: u.vehicle_type || "",
+            vehicleTypeOther: u.vehicle_type_other || "",
+            vehiclePlate: u.plate_number || "",
+            supportCallStatus: u.support_call_status || "PENDING",
+            supportCallRating: u.support_call_rating || null,
+            rating: u.partner_rating || 4.8,
+            trust: kycUi === "approved" ? 95 : 40,
+            kycStatus: kycUi,
+            rawKycStatus: kycRaw,
+            verified: u.is_verified === 1 && kycRaw === "APPROVED" && isActive,
+            assignedReviewerId: u.assigned_reviewer_id || "",
+            assignedReviewerRole: u.assigned_reviewer_role || "",
+            correctionFields: Array.isArray(u.correction_fields) ? u.correction_fields : [],
+            rejectionReason: u.rejection_reason || u.kyc_rejection_reason || "",
+            docs: docs,
+            documents: u.documents || [],
+            walletBalance: u.wallet_balance || 0,
+            isSample: u.is_sample === 1,
+            joinedAt: (u.created_at || "").slice(0, 10)
+          };
+        });
+      }
+
+      const liveKycQueue = val(16);
+      if (Array.isArray(liveKycQueue)) {
+        this.kycQueue = liveKycQueue.map(k => {
+          const roleUi = k.role === "delivery_partner" ? "partner" : k.role;
+          const kycRaw = (k.kyc_status || "PENDING_VERIFICATION").toUpperCase();
+          const isActive = k.is_active !== 0 && k.is_active !== false;
+          const kycUi = this.normalizeKycUiStatus(kycRaw, isActive);
+          return {
+            uid: k.id,
+            name: k.name,
+            role: roleUi,
+            rawRole: k.role,
+            phone: k.phone || "",
+            email: k.email || "",
+            applicationRef: k.application_ref || "",
+            phoneVerified: k.phone_verified === 1 || k.phone_verified === true,
+            isActive: isActive,
+            kycStatus: kycUi,
+            rawKycStatus: kycRaw,
+            verified: k.is_verified === 1 && kycRaw === "APPROVED" && isActive,
+            state: k.state || "Tamil Nadu",
+            district: k.district || k.farm_district || "Coimbatore",
+            village: k.village || k.farm_village || "",
+            address: k.address || k.buyer_address || "",
+            farmName: k.farm_name || "",
+            farmSizeAcres: k.farm_size_acres || 0,
+            landUnit: k.land_unit || "acres",
+            cropsGrown: k.crops_grown || "",
+            businessName: k.business_name || "",
+            buyerType: k.buyer_type || "",
+            buyerTypeOther: k.buyer_type_other || "",
+            businessRegNo: k.business_reg_no || "",
+            gstin: k.gstin || "",
+            vehicleCategory: k.vehicle_category || "",
+            vehicleType: k.vehicle_type || "",
+            vehicleTypeOther: k.vehicle_type_other || "",
+            vehicleSpecs: k.vehicle_specs || "",
+            vehiclePlate: k.plate_number || "",
+            capacityKg: k.capacity_kg || 0,
+            hasColdChain: k.has_cold_chain === 1 || k.has_cold_chain === true,
+            drivingLicence: k.driving_licence || "",
+            rcNumber: k.rc_number || "",
+            insurance: k.insurance || "",
+            permitNumber: k.permit_number || "",
+            availabilityHours: k.availability_hours || "",
+            supportCallStatus: k.support_call_status || "PENDING",
+            supportCallRating: k.support_call_rating || null,
+            assignedReviewerId: k.assigned_reviewer_id || "",
+            assignedReviewerRole: k.assigned_reviewer_role || "",
+            correctionFields: Array.isArray(k.correction_fields) ? k.correction_fields : [],
+            rejectionReason: k.kyc_rejection_reason || k.rejection_reason || "",
+            documents: Array.isArray(k.documents) ? k.documents : [],
+            reviews: Array.isArray(k.reviews) ? k.reviews : [],
+            isSample: k.is_sample === 1,
+            createdAt: (k.created_at || "").slice(0, 10)
+          };
+        });
+      }
+      if (val(17)) this.roleMatrix = val(17);
+      this.lastSyncAt = new Date().toISOString();
+
+      const statusLabelMap = {
+        DEMAND_POSTED: "Posted",
+        ACCEPTED: "Accepted",
+        PARTNER_ASSIGNED: "Assigned",
+        READY_FOR_PICKUP: "Ready Pickup",
+        IN_TRANSIT: "In Transit",
+        DELIVERED: "Delivered",
+        SETTLED: "Settled",
+        CANCELLED: "Cancelled",
+        DISPUTED: "Disputed"
+      };
+
+      const liveOrders = val(2);
+      if (Array.isArray(liveOrders)) {
+        this.orders = liveOrders.map(o => {
+          const stCode = (o.status || "").toUpperCase();
+          const amt = Number(o.total_amount || 0);
+          return {
+            orderId: o.order_number || o.id,
+            id: o.id,
+            status: statusLabelMap[stCode] || o.status || "Posted",
+            lifecycleStatus: stCode,
+            farmer: o.farmer_name || "Awaiting Farmer",
+            farmerId: o.farmer_id || "",
+            farmerLocation: o.pickup_location_name || "Regional Farm",
+            pickupLat: o.pickup_lat || 10.5844,
+            pickupLng: o.pickup_lng || 77.2476,
+            buyer: o.buyer_name || "Buyer",
+            buyerId: o.buyer_id || "",
+            deliveryAddress: o.drop_location_name || "Regional Mandi",
+            dropLat: o.drop_lat || 11.0089,
+            dropLng: o.drop_lng || 76.9532,
+            driver: o.partner_name || (o.fulfillment_mode === "branch_a_pickup" ? "Direct Farm Pickup" : "Awaiting Assignment"),
+            deliveryPartnerId: o.delivery_partner_id || "",
+            vehicleType: o.fulfillment_mode === "branch_a_pickup" ? "Buyer Direct Pickup" : "KisanAI Logistics",
+            crop: o.crop_name || "Produce",
+            cropTamil: o.crop_name_ta || "",
+            cropHindi: o.crop_name_hi || "",
+            qty: `${o.quantity} ${o.unit || "kg"}`,
+            rate: `₹${o.agreed_price}/${o.unit || "kg"}`,
+            gross: `₹${amt.toLocaleString("en-IN")}`,
+            rawAmount: amt,
+            subtotal: Number(o.produce_total || 0),
+            deliveryFee: Number(o.delivery_fee || 0),
+            pickupOtp: o.pickup_otp || "-",
+            deliveryOtp: o.delivery_otp || "-",
+            paymentStatus: o.payment_status || "ESCROW_RESERVED",
+            createdAt: o.created_at,
+            updatedAt: o.updated_at
+          };
+        });
+      }
+
+      if (Array.isArray(val(3))) this.listings = val(3);
+      if (Array.isArray(val(4))) this.demands = val(4);
+      if (Array.isArray(val(5))) this.auctions = val(5);
+      if (Array.isArray(val(6))) this.pools = val(6);
+
+      const livePayouts = val(7);
+      if (Array.isArray(livePayouts)) {
+        this.payouts = livePayouts.map(p => ({
+          id: p.id,
+          name: p.user_name || p.user_id,
+          role: p.user_role,
+          amount: `₹${Number(p.amount).toLocaleString("en-IN")}`,
+          rawAmount: Number(p.amount),
+          method: p.payout_method,
+          target: p.upi_id || p.bank_account || "Bank/UPI",
+          status: p.status === "PROCESSED" || p.status === "APPROVED" ? "Approved" : "Pending",
+          rawStatus: p.status,
+          time: (p.requested_at || "").slice(0, 16).replace("T", " ")
+        }));
+      }
+
+      const liveRecon = val(8);
+      if (Array.isArray(liveRecon)) this.reconciliationRows = liveRecon;
+
+      const liveDisputes = val(9);
+      if (Array.isArray(liveDisputes)) {
+        this.disputes = liveDisputes.map(d => ({
+          id: d.id,
+          orderId: d.order_number || d.order_id,
+          complainant: d.raised_by_name || d.buyer_name || "Complainant",
+          against: d.partner_name || d.farmer_name || "Counterparty",
+          category: "Order Dispute",
+          reason: d.reason,
+          evidence: d.resolution_notes || "Attached order telemetry & ledger record",
+          claimAmount: `₹${Number(d.resolution_amount || d.total_amount || 0).toLocaleString("en-IN")}`,
+          status: d.status === "RESOLVED" ? "Resolved" : "Open",
+          time: (d.created_at || "").slice(0, 16).replace("T", " ")
+        }));
+      }
+
+      const liveTickets = val(10);
+      if (Array.isArray(liveTickets)) {
+        this.supportTickets = liveTickets.map(t => ({
+          id: t.ticket_number || t.id,
+          rawId: t.id,
+          user: `${t.user_name || t.user_id} (${t.user_role})`,
+          userId: t.user_id,
+          subject: t.subject,
+          description: t.description,
+          category: t.category,
+          priority: t.priority,
+          status: t.status,
+          slaMinutes: t.priority === "URGENT" ? 15 : 45,
+          messages: (t.messages && t.messages.length > 0)
+            ? t.messages.map(m => ({
+                sender: m.sender_role === "staff" ? "Support Specialist" : (t.user_name || m.sender_id),
+                role: m.sender_role,
+                time: (m.timestamp || "").slice(11, 16),
+                text: m.message
+              }))
+            : [{ sender: t.user_name || t.user_id, role: t.user_role, time: (t.created_at || "").slice(11, 16), text: t.description }]
+        }));
+      }
+
+      if (Array.isArray(val(11))) this.qualityScans = val(11);
+      if (Array.isArray(val(12))) this.qualityCorrections = val(12);
+
+      const liveAudit = val(13);
+      if (Array.isArray(liveAudit)) {
+        this.auditLogs = liveAudit.map(a => ({
+          id: a.id,
+          timestamp: (a.timestamp || "").slice(0, 19).replace("T", " "),
+          actor: (a.actor_role || "SYSTEM").toUpperCase(),
+          actorName: a.actor_id,
+          action: a.action,
+          target: a.target_entity,
+          details: a.details,
+          prevHash: a.prev_hash,
+          blockHash: a.curr_hash
+        }));
+      }
+
+      const liveFraud = val(14);
+      if (liveFraud && Array.isArray(liveFraud.flagged_accounts)) {
+        this.fraudFlags = liveFraud.flagged_accounts;
+      }
+
+      const liveCrops = val(15);
+      if (Array.isArray(liveCrops) && liveCrops.length > 0) {
+        this.crops = liveCrops.map(c => ({
+          id: c.id,
+          name: c.name_en,
+          ta: c.name_ta,
+          hi: c.name_hi,
+          cat: c.category,
+          unit: c.unit,
+          mandi: c.base_mandi_price,
+          direct: c.direct_price
+        }));
+      }
+
+      if (!Array.isArray(liveKycQueue)) {
+        this.kycQueue = this.users.filter(u => u.role !== "staff");
+      }
+
+      this.isLiveConnected = true;
+      this.lastSyncError = null;
+      return true;
+    } catch (e) {
+      this.isLiveConnected = false;
+      this.lastSyncError = e.message || String(e);
+      if (this.kycQueue.length === 0) {
+        this.kycQueue = this.users.filter(u => u.role !== "staff");
+      }
+      return false;
+    }
   }
 
-  _initPlatformSettings() {
-    this.platformSettings = {
-      zeroCommissionPolicy: true,
-      logisticsSurgeMultiplier: 1.0,
-      agmarkPassThreshold: 90,
-      maintenanceMode: false,
-      autoPayoutThreshold: 25000,
-      emergencyDispatchLock: false,
-      edgeCvOfflineModelVersion: "v2.4.1-mobilenetv3-quant",
-      gstRateLogistics: 18,
-      gstRateProduce: 0
-    };
+  _isPendingVerificationStatus(kycStatus) {
+    return ["pending", "under_review", "correction_required"].includes(String(kycStatus || "").toLowerCase());
   }
 
-  // Role-Scoped KPI Aggregates
   getRoleKpiData(roleId) {
+    const ov = this.liveOverview;
+    const t = (k, fallback) => (window.kisanI18n && window.kisanI18n.t(k) !== k) ? window.kisanI18n.t(k) : (fallback || k);
+    const kycSource = (this.kycQueue && this.kycQueue.length > 0) ? this.kycQueue : this.users.filter(u => u.role !== "staff");
+    const pendingKycCount = ov
+      ? (Number(ov.pending_kyc || 0) + Number(ov.under_review_kyc || 0) + Number(ov.correction_required_kyc || 0)) || Number(ov.pending_kyc || 0)
+      : kycSource.filter(u => this._isPendingVerificationStatus(u.kycStatus)).length;
+    const settledGmv = ov ? ov.settled_gmv : this.orders.filter(o => ["Delivered", "Settled"].includes(o.status)).reduce((s, o) => s + (o.rawAmount || 0), 0);
+    const inTransit = ov ? ov.in_transit_orders : this.orders.filter(o => o.status === "In Transit").length;
+    const openTickets = ov ? ov.open_tickets : this.supportTickets.filter(t => t.status !== "RESOLVED").length;
+    const openDisputes = ov ? ov.open_disputes : this.disputes.filter(d => d.status !== "Resolved").length;
+
     switch (roleId) {
       case "super_admin":
         return [
-          { title: "Gross Merchandise Value", value: "₹42,85,920", delta: "+14.2% statewide", positive: true, icon: "nav_finance" },
-          { title: "Active Logistics Fleet", value: "38 Vehicles", delta: "14 Reefer Active", positive: true, icon: "nav_fleet" },
-          { title: "AI Quality Pass Rate", value: "98.4%", delta: "AGMARK Standards", positive: true, icon: "nav_quality" },
-          { title: "Pending KYC Audits", value: `${this.users.filter(u => u.kycStatus === 'pending').length} Queued`, delta: "Action Required", positive: false, icon: "nav_kyc" }
+          { title: t("gmv_title", "Settled GMV (Zero Commission)"), value: `₹${Number(settledGmv).toLocaleString("en-IN")}`, delta: `${this.orders.length} Total Orders`, positive: true, icon: "nav_finance" },
+          { title: t("total_farmers_title", "Registered Farmers"), value: `${ov ? (ov.total_farmers ?? this.users.filter(u => u.role === "farmer").length) : this.users.filter(u => u.role === "farmer").length}`, delta: `${ov ? (ov.total_buyers ?? this.users.filter(u => u.role === "buyer").length) : this.users.filter(u => u.role === "buyer").length} Buyers · ${ov ? (ov.total_partners ?? this.users.filter(u => u.role === "partner").length) : this.users.filter(u => u.role === "partner").length} Partners`, positive: true, icon: "nav_users" },
+          { title: t("cv_pass_title", "AI Quality Pass Rate"), value: `${ov ? ov.quality_pass_rate : 100}%`, delta: `${this.qualityScans.length} Audited Scans`, positive: true, icon: "nav_quality" },
+          { title: t("pending_kyc_title", "Pending Verifications"), value: `${pendingKycCount}`, delta: t("verification_centre_title", "Verification Centre"), positive: pendingKycCount === 0, icon: "nav_kyc" }
         ];
-
       case "ops_manager":
-        const inTransit = this.orders.filter(o => o.status === "In Transit").length;
         return [
-          { title: "Active Deliveries", value: `${inTransit} Orders`, delta: "100% On-Route GPS", positive: true, icon: "nav_fleet" },
-          { title: "Cold Chain Active", value: "6 Vehicles", delta: "Avg Temp: 3.8°C", positive: true, icon: "vehicle_reefer" },
-          { title: "Logistics SLA On-Time", value: "96.8%", delta: "Target > 95%", positive: true, icon: "nav_orders" },
-          { title: "Open Delivery Disputes", value: `${this.disputes.filter(d => d.status === 'Open').length} Cases`, delta: "1 High Priority", positive: false, icon: "nav_disputes" }
+          { title: t("active_fleet_title", "Active Logistics Fleet"), value: `${inTransit} ${t("status_transit", "In Transit")}`, delta: `${ov ? ov.active_fleet : this.users.filter(u => u.role === "partner").length} Fleet Vehicles`, positive: true, icon: "nav_fleet" },
+          { title: t("nav_buyer_partner_kyc", "Buyer & Partner Approvals"), value: `${kycSource.filter(u => (u.role === "buyer" || u.role === "partner") && this._isPendingVerificationStatus(u.kycStatus)).length}`, delta: t("verification_centre_title", "Ops Verification"), positive: false, icon: "nav_kyc" },
+          { title: t("active_orders_title", "Active Orders"), value: `${ov ? (ov.active_orders ?? inTransit) : inTransit}`, delta: `${this.auctions.filter(a => a.status === "LIVE").length} Live Auctions`, positive: true, icon: "nav_orders" },
+          { title: t("nav_disputes", "Disputes & Mediation"), value: `${openDisputes}`, delta: "Logistics Mediation", positive: openDisputes === 0, icon: "nav_disputes" }
         ];
-
       case "support_agent":
         return [
-          { title: "Open Support Tickets", value: `${this.supportTickets.filter(t => t.status === 'Open').length} Tickets`, delta: "2 Urgent SLA", positive: false, icon: "nav_support" },
-          { title: "First Response SLA", value: "4.2 mins", delta: "Target < 5 mins", positive: true, icon: "nav_fleet" },
-          { title: "Customer Satisfaction", value: "4.92 / 5.0", delta: "142 verified ratings", positive: true, icon: "nav_quality" },
-          { title: "Resolved Today", value: "19 Tickets", delta: "+15% vs yesterday", positive: true, icon: "nav_audit" }
+          { title: t("nav_support", "Support Inbox & SLA"), value: `${openTickets}`, delta: "Live Queue", positive: openTickets === 0, icon: "nav_support" },
+          { title: t("nav_partner_calls", "Partner Call Verification"), value: `${kycSource.filter(u => u.role === "partner" && u.supportCallStatus === "PENDING").length}`, delta: t("support_call_required_notice", "Call Log Required"), positive: false, icon: "nav_kyc" },
+          { title: t("nav_disputes", "Disputes & Mediation"), value: `${openDisputes}`, delta: "Order Mediation", positive: openDisputes === 0, icon: "nav_disputes" },
+          { title: t("nav_orders", "Orders & Lifecycle"), value: `${this.orders.length}`, delta: "Lookup Ready", positive: true, icon: "nav_orders" }
         ];
-
       case "quality_officer":
         return [
-          { title: "Grading Catalogue", value: `${this.crops.length} Crops`, delta: "AGMARK Standards", positive: true, icon: "nav_catalogue" },
-          { title: "Model Accuracy (Edge CV)", value: "97.6%", delta: "MobileNetV3 Quantized", positive: true, icon: "nav_quality" },
-          { title: "Grade A Certified Lots", value: "84 Lots", delta: "100% Zero-Rot Gate", positive: true, icon: "nav_quality" },
-          { title: "Disease Outbreak Alerts", value: "Early Blight", delta: "Tiruppur Cluster", positive: false, icon: "crop_tomato" }
+          { title: t("crop_rules_title", "AGMARK Crop & Grading Rules"), value: `${this.crops.length}`, delta: "AGMARK Rules", positive: true, icon: "nav_catalogue" },
+          { title: t("nav_quality", "Quality Oversight"), value: `${this.qualityCorrections.filter(q => q.status === "PENDING_REVIEW").length}`, delta: "HITL Queue", positive: false, icon: "nav_quality" },
+          { title: t("cv_pass_title", "AI Quality Pass Rate"), value: `${ov ? ov.quality_pass_rate : 100}%`, delta: `${this.qualityScans.length} Recorded Scans`, positive: true, icon: "nav_quality" },
+          { title: t("reefer_active_title", "Cold Chain Active"), value: `${this.pools.length}`, delta: "Shared Cold Chain", positive: true, icon: "nav_fleet" }
         ];
-
       case "finance_officer":
         return [
-          { title: "Settled Today", value: "₹1,22,400", delta: "5 Payouts Completed", positive: true, icon: "nav_finance" },
-          { title: "Pending Withdrawals", value: "₹3,950", delta: "2 Awaiting UTR", positive: false, icon: "nav_finance" },
-          { title: "Platform Commission (0%)", value: "₹0", delta: "Zero-Commission Guarantee", positive: true, icon: "nav_finance" },
-          { title: "GST Ledger Balanced", value: "100%", delta: "Matched with Escrow", positive: true, icon: "nav_executive" }
+          { title: t("gmv_title", "Settled GMV (Zero Commission)"), value: `₹${Number(settledGmv).toLocaleString("en-IN")}`, delta: "0% Platform Cut", positive: true, icon: "nav_finance" },
+          { title: t("pending_payouts_title", "Pending Payout Amount"), value: `₹${Number(ov ? ov.pending_payout_amount : 0).toLocaleString("en-IN")}`, delta: `${this.payouts.filter(p => p.status === "Pending").length} Pending UTR`, positive: false, icon: "nav_finance" },
+          { title: t("reconciliation_title", "Reconciled Orders"), value: `${this.reconciliationRows.length}`, delta: "Double-Entry Verified", positive: true, icon: "nav_audit" },
+          { title: t("escrow_held_title", "Escrow Held Amount"), value: `₹${Number(ov ? (ov.escrow_held_amount || 0) : 0).toLocaleString("en-IN")}`, delta: "Produce 0% GST", positive: true, icon: "nav_executive" }
         ];
-
       case "field_officer":
+        const farmerPending = kycSource.filter(u => u.role === "farmer" && this._isPendingVerificationStatus(u.kycStatus)).length;
+        const farmerApproved = kycSource.filter(u => u.role === "farmer" && u.kycStatus === "approved").length;
         return [
-          { title: "Pending KYC Applications", value: `${this.users.filter(u => u.kycStatus === 'pending').length} Queued`, delta: "Land Patta Inspection", positive: false, icon: "nav_kyc" },
-          { title: "Verified Green Badges", value: "85 Producers", delta: "Across 4 Districts", positive: true, icon: "nav_audit" },
-          { title: "Commercial Vehicles Audited", value: "45 Carriers", delta: "Fitness RC Checked", positive: true, icon: "nav_fleet" },
-          { title: "Farm Geotags Audited", value: "100%", delta: "Coordinates Verified", positive: true, icon: "nav_fleet" }
+          { title: t("pending_kyc_title", "Pending Verifications"), value: `${farmerPending}`, delta: "Land Patta & GPS", positive: farmerPending === 0, icon: "nav_kyc" },
+          { title: t("total_farmers_title", "Verified Farmers"), value: `${farmerApproved}`, delta: t("status_approved", "Approved"), positive: true, icon: "nav_audit" },
+          { title: t("total_partners_title", "Delivery Partners"), value: `${kycSource.filter(u => u.role === "partner").length}`, delta: "RC & DL Tracked", positive: true, icon: "nav_fleet" },
+          { title: t("refresh_data", "Backend Sync"), value: this.isLiveConnected ? "LIVE" : "OFFLINE", delta: (this.backendHealth.data_mode || "sample").toUpperCase(), positive: this.isLiveConnected, icon: "nav_fleet" }
         ];
-
       default:
         return [];
     }
   }
 
-  // Mutations with Cryptographic Audit Logging
-  approveKyc(uid) {
-    const user = this.users.find(u => u.uid === uid);
-    if (!user) return false;
-    user.kycStatus = "approved";
-    user.verified = true;
-    this._log("APPROVE_KYC", uid, `Approved KYC and granted verified green badge to ${user.name}`);
-    return true;
-  }
+  // ============================================================
+  // AUTHORITATIVE BACKEND MUTATIONS
+  // ============================================================
 
-  rejectKyc(uid, reason) {
-    const user = this.users.find(u => u.uid === uid);
-    if (!user) return false;
-    user.kycStatus = "rejected";
-    user.verified = false;
-    this._log("REJECT_KYC", uid, `Rejected KYC with formal defect reason: ${reason}`);
-    return true;
-  }
-
-  releasePayout(payoutId, utr) {
-    const p = this.payouts.find(item => item.id === payoutId);
-    if (!p) return false;
-    p.status = "Approved";
-    p.utr = utr;
-    this._log("RELEASE_PAYOUT", payoutId, `Processed ${p.amount} to ${p.name}. Bank/UPI UTR: ${utr}`);
-    return true;
-  }
-
-  reassignDriver(orderId, newDriver) {
-    const o = this.orders.find(item => item.orderId === orderId);
-    if (!o) return false;
-    const oldDriver = o.driver;
-    o.driver = newDriver;
-    this._log("REASSIGN_DELIVERY_PARTNER", orderId, `Reassigned order logistics from ${oldDriver} to ${newDriver}`);
-    return true;
-  }
-
-  resolveDispute(disputeId, actionType, notes) {
-    const d = this.disputes.find(item => item.id === disputeId);
-    if (!d) return false;
-    d.status = "Resolved";
-    d.resolvedAt = new Date().toLocaleString();
-    d.resolutionNotes = `${actionType}: ${notes}`;
-    this._log("RESOLVE_DISPUTE", disputeId, `Dispute resolved via ${actionType}. Details: ${notes}`);
-    return true;
-  }
-
-  confirmQualityGrade(cropName, grade) {
-    this._log("HITL_GRADE_OVERRIDE", cropName, `Human-in-the-loop specialist verified produce grade as ${grade}`);
-    return true;
-  }
-
-  replyTicket(ticketId, messageText) {
-    const t = this.supportTickets.find(item => item.id === ticketId);
-    if (!t) return false;
-    t.messages.push({
-      sender: "Support Specialist (" + (window.kisanRoleStore ? window.kisanRoleStore.getRoleDef().nameEn : "KisanAI") + ")",
-      role: "agent",
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      text: messageText
+  async kycReviewAction(uid, payload = {}) {
+    const res = await this._apiFetch(`/api/v1/kyc/${encodeURIComponent(uid)}/review`, {
+      method: "POST",
+      body: JSON.stringify(payload)
     });
-    this._log("REPLY_SUPPORT_TICKET", ticketId, `Replied to ticket: ${messageText.slice(0, 50)}...`);
+    await this.syncWithBackend();
+    return res;
+  }
+
+  async approveKyc(uid, notes = "Verified and approved by KisanAI operations officer.") {
+    return await this.kycReviewAction(uid, { action: "APPROVE", reason: notes, notes });
+  }
+
+  async rejectKyc(uid, reason) {
+    return await this.kycReviewAction(uid, {
+      action: "REJECT",
+      reason: reason || "Document verification failed",
+      notes: reason || "Document verification failed"
+    });
+  }
+
+  async needsInfoKyc(uid, reason, correctionFields = []) {
+    return await this.kycReviewAction(uid, {
+      action: "CORRECTION_REQUIRED",
+      reason: reason || "Additional clarity requested.",
+      notes: reason || "Additional clarity requested.",
+      correction_fields: Array.isArray(correctionFields) ? correctionFields : []
+    });
+  }
+
+  async logPartnerSupportCall(uid, outcome, rating, notes) {
+    await this._apiFetch(`/api/v1/kyc/${encodeURIComponent(uid)}/support-call`, {
+      method: "POST",
+      body: JSON.stringify({ call_outcome: outcome, rating: Number(rating), notes: notes || "Call verified." })
+    });
+    await this.syncWithBackend();
     return true;
   }
 
-  verifyAuditChain() {
-    // Verifies cryptographic link integrity
-    let valid = true;
-    for (let i = 0; i < this.auditLogs.length - 1; i++) {
-      const current = this.auditLogs[i];
-      const next = this.auditLogs[i + 1];
-      if (current.prevHash !== next.blockHash) {
-        valid = false;
-        break;
-      }
-    }
-    return {
-      totalBlocks: this.auditLogs.length,
-      isChainValid: valid,
-      latestBlockHash: this.auditLogs[0] ? this.auditLogs[0].blockHash : "GENESIS_EMPTY",
-      verifiedAt: new Date().toISOString()
-    };
+  async releasePayout(payoutId, utr) {
+    await this._apiFetch(`/api/v1/admin/payouts/${encodeURIComponent(payoutId)}/release`, {
+      method: "POST",
+      body: JSON.stringify({ utr })
+    });
+    await this.syncWithBackend();
+    return true;
   }
 
-  _log(action, target, details) {
-    const actorRole = window.kisanRoleStore ? window.kisanRoleStore.getRole() : "super_admin";
-    const staff = window.kisanRoleStore ? window.kisanRoleStore.getStaffProfile(actorRole) : { name: "Directorate Officer" };
-    const prevBlockHash = this.auditLogs[0] ? this.auditLogs[0].blockHash : "00000000000000000000000000000000";
-    
-    // Simple deterministic pseudo-hash (SHA-like simulation in client)
-    const rawString = `${Date.now()}_${action}_${target}_${prevBlockHash}`;
-    let hash = 0;
-    for (let i = 0; i < rawString.length; i++) {
-      hash = ((hash << 5) - hash) + rawString.charCodeAt(i);
-      hash |= 0;
+  async reassignDriver(orderId, partnerId) {
+    await this._apiFetch(`/api/v1/orders/${encodeURIComponent(orderId)}/assign`, {
+      method: "POST",
+      body: JSON.stringify({ partner_id: partnerId, actor_id: "staff_ops", actor_role: "staff" })
+    });
+    await this.syncWithBackend();
+    return true;
+  }
+
+  async resolveDispute(disputeId, actionType, notes) {
+    await this._apiFetch(`/api/v1/disputes/${encodeURIComponent(disputeId)}/resolve`, {
+      method: "POST",
+      body: JSON.stringify({ action_type: actionType, notes: notes || "Resolved on mediation desk." })
+    });
+    await this.syncWithBackend();
+    return true;
+  }
+
+  async confirmQualityGrade(corrId, grade) {
+    await this._apiFetch(`/api/v1/quality/corrections/${encodeURIComponent(corrId)}/review`, {
+      method: "POST",
+      body: JSON.stringify({ final_grade: grade, status: "APPROVED" })
+    });
+    await this.syncWithBackend();
+    return true;
+  }
+
+  async replyTicket(ticketId, messageText) {
+    await this._apiFetch(`/api/v1/support/tickets/${encodeURIComponent(ticketId)}/reply`, {
+      method: "POST",
+      body: JSON.stringify({ sender_id: "staff_support", sender_role: "staff", message: messageText })
+    });
+    await this.syncWithBackend();
+    return true;
+  }
+
+  async verifyAuditChain() {
+    return await this._apiFetch("/api/v1/admin/audit/verify");
+  }
+
+  async resetDemoData() {
+    if (this._demoResetInFlight) {
+      throw new Error("A demo reset operation is already running.");
     }
-    const newBlockHash = Math.abs(hash).toString(16).padStart(32, '0');
-
-    const entry = {
-      id: "AUD-" + Math.floor(1000 + Math.random() * 9000),
-      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
-      actor: actorRole.toUpperCase(),
-      actorName: staff.name,
-      action: action,
-      target: target,
-      details: details,
-      prevHash: prevBlockHash,
-      blockHash: newBlockHash
-    };
-
-    this.auditLogs.unshift(entry);
+    if (this.isProductionRealMode()) {
+      throw new Error("Demo reset is permanently locked in Production / Real Data Mode.");
+    }
+    this._demoResetInFlight = true;
     try {
-      localStorage.setItem('kisanai_audit_logs', JSON.stringify(this.auditLogs.slice(0, 100)));
-    } catch (_) {}
-  }
-
-  // ============================================================
-  // CLOUD BACKEND REST & REALTIME INTEGRATION (PHASE 1)
-  // ============================================================
-
-  getApiBaseUrl() {
-    if (window.KISAN_API_BASE_URL) return window.KISAN_API_BASE_URL;
-    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-      return 'http://127.0.0.1:8000';
-    }
-    return 'https://kisanlinkai-backend.onrender.com';
-  }
-
-  async syncWithBackend() {
-    const base = this.getApiBaseUrl();
-    try {
-      const res = await fetch(`${base}/health`, { signal: AbortSignal.timeout(2000) });
-      if (!res.ok) return false;
-      
-      const ordRes = await fetch(`${base}/api/v1/orders?limit=100`);
-      if (ordRes.ok) {
-        const liveOrders = await ordRes.json();
-        if (liveOrders && liveOrders.length > 0) {
-          this.orders = liveOrders.map(o => ({
-            id: o.order_number || o.id,
-            orderId: o.order_number || o.id,
-            orderStatus: (o.status || '').toLowerCase(),
-            lifecycleStatus: o.status,
-            cropName: o.crop_name,
-            cropTamil: o.crop_name_ta,
-            cropHindi: o.crop_name_hi,
-            quantity: o.quantity,
-            unit: o.unit,
-            unitPrice: o.agreed_price,
-            subtotal: o.produce_total,
-            deliveryFee: o.delivery_fee,
-            totalAmount: o.total_amount,
-            farmerId: o.farmer_id,
-            farmerName: o.farmer_name || 'Farmer',
-            buyerId: o.buyer_id,
-            buyerName: o.buyer_name || 'Buyer',
-            deliveryPartnerId: o.delivery_partner_id,
-            deliveryPartnerName: o.partner_name,
-            pickupLocation: o.pickup_location_name,
-            deliveryAddress: o.drop_location_name,
-            createdAt: o.created_at,
-            updatedAt: o.updated_at
-          }));
-        }
-      }
-
-      const kycRes = await fetch(`${base}/api/v1/kyc/queue`);
-      if (kycRes.ok) {
-        const liveQueue = await kycRes.json();
-        if (liveQueue && liveQueue.length > 0) {
-          liveQueue.forEach(k => {
-            const found = this.users.find(u => u.uid === k.id || u.phone === k.phone);
-            if (found) {
-              found.kycStatus = k.kyc_status;
-              found.isVerified = k.is_verified === 1;
-            }
-          });
-        }
-      }
-
-      this.isLiveConnected = true;
-      return true;
-    } catch (_) {
-      this.isLiveConnected = false;
-      return false;
+      const res = await this._apiFetch("/api/v1/admin/reset-demo", { method: "POST" });
+      await this.syncWithBackend();
+      return res;
+    } finally {
+      this._demoResetInFlight = false;
     }
   }
 
@@ -815,18 +828,17 @@ class KisanDataStore {
     const base = this.getApiBaseUrl();
     try {
       const source = new EventSource(`${base}/api/v1/realtime/stream`);
-      source.addEventListener('order_updated', () => this.syncWithBackend());
-      source.addEventListener('demand_created', () => this.syncWithBackend());
-      source.addEventListener('kyc_updated', () => this.syncWithBackend());
-      source.addEventListener('ticket_created', () => this.syncWithBackend());
+      const onEvt = async () => {
+        await this.syncWithBackend();
+        if (window.renderActiveWorkspace) window.renderActiveWorkspace();
+      };
+      source.addEventListener("order_updated", onEvt);
+      source.addEventListener("demand_created", onEvt);
+      source.addEventListener("kyc_updated", onEvt);
+      source.addEventListener("ticket_created", onEvt);
+      source.addEventListener("sos_alert", onEvt);
     } catch (_) {}
   }
 }
 
 window.kisanDataStore = new KisanDataStore();
-setTimeout(() => {
-  if (window.kisanDataStore) {
-    window.kisanDataStore.syncWithBackend();
-    window.kisanDataStore.initRealtime();
-  }
-}, 500);

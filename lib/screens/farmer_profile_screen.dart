@@ -1,6 +1,5 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../services/kisan_api_service.dart';
 
 class FarmerProfileScreen extends StatefulWidget {
   const FarmerProfileScreen({super.key});
@@ -19,18 +18,6 @@ class _FarmerProfileScreenState extends State<FarmerProfileScreen> {
   static const Color orange = Color(0xFFFF9800);
   static const Color background = Color(0xFF050505);
   static const Color card = Color(0xFF151515);
-
-  // ============================================================
-  // FIREBASE
-  // ============================================================
-
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore =
-      FirebaseFirestore.instance;
-
-  // ============================================================
-  // PROFILE DATA
-  // ============================================================
 
   String farmerName = 'Farmer';
   String farmName = 'My Farm';
@@ -78,9 +65,7 @@ class _FarmerProfileScreenState extends State<FarmerProfileScreen> {
   // ============================================================
 
   Future<void> _loadProfile() async {
-    final user = _auth.currentUser;
-
-    if (user == null) {
+    if (KisanApiService.instance.currentUserId.isEmpty) {
       if (mounted) {
         setState(() {
           loading = false;
@@ -89,47 +74,23 @@ class _FarmerProfileScreenState extends State<FarmerProfileScreen> {
       return;
     }
 
-    email = user.email ?? '';
-
     try {
-      final Map<String, dynamic> data = {};
-
-      // 1. Try farmers collection first
-      try {
-        final farmerDoc = await _firestore.collection('farmers').doc(user.uid).get();
-        if (farmerDoc.exists && farmerDoc.data() != null) {
-          data.addAll(farmerDoc.data()!);
-        }
-      } catch (_) {}
-
-      // 2. Try users collection second
-      try {
-        final userDoc = await _firestore.collection('users').doc(user.uid).get();
-        if (userDoc.exists && userDoc.data() != null) {
-          userDoc.data()!.forEach((k, v) {
-            if (v != null && (data[k] == null || data[k].toString().trim().isEmpty)) {
-              data[k] = v;
-            }
-          });
-        }
-      } catch (_) {}
-
+      final user = await KisanApiService.instance.refreshCurrentUser() ??
+          KisanApiService.instance.currentUser;
       if (!mounted) return;
 
-      String name = data['name']?.toString().trim() ?? '';
-      if (name.isEmpty) {
-        name = user.displayName?.trim() ?? '';
-      }
-      if (name.isEmpty) {
-        name = 'Farmer';
-      }
+      final profile = user?['profile'] is Map
+          ? Map<String, dynamic>.from(user!['profile'] as Map)
+          : <String, dynamic>{};
 
-      final farm = data['farmName']?.toString().trim() ?? '';
-      final avatar = data['profileAvatar']?.toString().trim() ?? '';
+      final name = (user?['name'] ?? 'Farmer').toString().trim();
+      final farm = (profile['farm_name'] ?? user?['farmName'] ?? '').toString().trim();
+      final avatar = (profile['profile_avatar'] ?? user?['profileAvatar'] ?? '').toString().trim();
 
       setState(() {
-        farmerName = name;
+        farmerName = name.isNotEmpty ? name : 'Farmer';
         farmName = farm.isNotEmpty ? farm : 'My Farm';
+        email = (user?['email'] ?? user?['phone'] ?? '').toString();
         selectedAvatar = _isValidAvatar(avatar) ? avatar : 'farmer_1';
         loading = false;
       });
@@ -140,7 +101,9 @@ class _FarmerProfileScreenState extends State<FarmerProfileScreen> {
 
       if (mounted) {
         setState(() {
-          farmerName = user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Farmer';
+          farmerName = KisanApiService.instance.currentUserName.isNotEmpty
+              ? KisanApiService.instance.currentUserName
+              : 'Farmer';
           loading = false;
         });
       }
@@ -651,29 +614,14 @@ class _FarmerProfileScreenState extends State<FarmerProfileScreen> {
   Future<void> _saveAvatar(
     String avatar,
   ) async {
-    final user = _auth.currentUser;
-
-    if (user == null) {
+    if (KisanApiService.instance.currentUserId.isEmpty) {
       return;
     }
 
     try {
-      await Future.wait([
-        _firestore.collection('users').doc(user.uid).set(
-          {
-            'profileAvatar': avatar,
-            'updatedAt': FieldValue.serverTimestamp(),
-          },
-          SetOptions(merge: true),
-        ),
-        _firestore.collection('farmers').doc(user.uid).set(
-          {
-            'profileAvatar': avatar,
-            'updatedAt': FieldValue.serverTimestamp(),
-          },
-          SetOptions(merge: true),
-        ),
-      ]);
+      await KisanApiService.instance.updateProfile({
+        'profile_avatar': avatar,
+      });
 
       if (!mounted) return;
 
@@ -1840,7 +1788,7 @@ class _FarmerProfileScreenState extends State<FarmerProfileScreen> {
     });
 
     try {
-      await _auth.signOut();
+      await KisanApiService.instance.logout();
 
       if (!mounted) return;
 

@@ -1,12 +1,10 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'create_auction_screen.dart';
-import '../services/data_seed_service.dart';
+import '../services/kisan_api_service.dart';
 import '../services/language_service.dart';
 
 class AuctionScreen extends StatefulWidget {
@@ -33,14 +31,6 @@ class _AuctionScreenState extends State<AuctionScreen> {
   String _searchQuery = '';
 
   Timer? _countdownTimer;
-
-  // ============================================================
-  // FIREBASE
-  // ============================================================
-
-  final CollectionReference<Map<String, dynamic>>
-      _auctionCollection =
-      FirebaseFirestore.instance.collection('auctions');
 
   // ============================================================
   // COLORS
@@ -121,14 +111,7 @@ class _AuctionScreenState extends State<AuctionScreen> {
   }
 
   Future<void> _checkAuctionSeed() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      await DataSeedService.ensureFarmerDataSeeded(
-        farmerUid: user.uid,
-        farmerName: user.displayName ?? 'Farmer',
-        phone: user.phoneNumber,
-      );
-    }
+    await KisanApiService.instance.refreshCurrentUser();
   }
 
   // ============================================================
@@ -147,7 +130,8 @@ class _AuctionScreenState extends State<AuctionScreen> {
   // ============================================================
 
   String? get _currentUserId {
-    return FirebaseAuth.instance.currentUser?.uid;
+    final uid = KisanApiService.instance.currentUserId;
+    return uid.isEmpty ? null : uid;
   }
 
   // ============================================================
@@ -526,15 +510,13 @@ class _AuctionScreenState extends State<AuctionScreen> {
   // ============================================================
 
   Widget _buildAuctionStream() {
-    return StreamBuilder<
-        QuerySnapshot<Map<String, dynamic>>>(
-      stream: _auctionCollection.snapshots(),
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: KisanApiService.instance.streamNormalizedAuctions(),
       builder: (
         context,
         snapshot,
       ) {
-        if (snapshot.connectionState ==
-            ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
           return const Center(
             child:
                 CircularProgressIndicator(
@@ -550,21 +532,12 @@ class _AuctionScreenState extends State<AuctionScreen> {
           );
         }
 
-        final docs =
-            snapshot.data?.docs ?? [];
+        final docs = snapshot.data ?? [];
 
         final List<Map<String, dynamic>>
             auctions = [];
 
-        for (final doc in docs) {
-          final data = doc.data();
-
-          final Map<String, dynamic>
-              auction = {
-            'id': doc.id,
-            ...data,
-          };
-
+        for (final auction in docs) {
           if (_matchesSearch(auction) &&
               _matchesTab(auction)) {
             auctions.add(auction);
@@ -574,14 +547,10 @@ class _AuctionScreenState extends State<AuctionScreen> {
         auctions.sort((a, b) {
           final tA = a['createdAt'];
           final tB = b['createdAt'];
-          final dateA = tA is Timestamp
-              ? tA.toDate()
-              : (tA is String ? DateTime.tryParse(tA) : null) ??
-                  DateTime(2000);
-          final dateB = tB is Timestamp
-              ? tB.toDate()
-              : (tB is String ? DateTime.tryParse(tB) : null) ??
-                  DateTime(2000);
+          final dateA = (tA is String ? DateTime.tryParse(tA) : null) ??
+              DateTime(2000);
+          final dateB = (tB is String ? DateTime.tryParse(tB) : null) ??
+              DateTime(2000);
           return dateB.compareTo(dateA);
         });
 
@@ -2044,12 +2013,11 @@ class _AuctionScreenState extends State<AuctionScreen> {
       return null;
     }
 
-    if (value is Timestamp) {
-      return value.toDate();
-    }
-
     if (value is DateTime) {
       return value;
+    }
+    if (value is String) {
+      return DateTime.tryParse(value);
     }
 
     return null;

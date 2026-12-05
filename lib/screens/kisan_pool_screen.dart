@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/kisan_pool_service.dart';
+import 'verification_status_screen.dart';
 
 class KisanPoolScreen extends StatefulWidget {
   const KisanPoolScreen({super.key});
@@ -110,6 +111,9 @@ class _KisanPoolScreenState extends State<KisanPoolScreen> {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
                 onPressed: () {
+                  if (!VerificationStatusScreen.guardVerifiedAction(context)) {
+                    return;
+                  }
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       backgroundColor: const Color(0xFF13361E),

@@ -1,6 +1,5 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'kisan_api_service.dart';
 
 class PoolStop {
   final String farmerName;
@@ -19,23 +18,14 @@ class PoolStop {
     required this.time,
   });
 
-  Map<String, dynamic> toMap() => {
-    'farmerName': farmerName,
-    'location': location,
-    'crop': crop,
-    'quantityKg': quantityKg,
-    'status': status,
-    'time': time,
-  };
-
   factory PoolStop.fromMap(Map<String, dynamic> map) => PoolStop(
-    farmerName: map['farmerName'] ?? 'Farmer',
-    location: map['location'] ?? 'Agricultural Hub',
-    crop: map['crop'] ?? 'Produce',
-    quantityKg: (map['quantityKg'] as num?)?.toDouble() ?? 100.0,
-    status: map['status'] ?? 'Scheduled',
-    time: map['time'] ?? '05:00 PM',
-  );
+        farmerName: map['farmer_name']?.toString() ?? map['farmerName']?.toString() ?? 'Farmer',
+        location: map['pickup_location']?.toString() ?? map['location']?.toString() ?? 'Regional Hub',
+        crop: map['crop_name']?.toString() ?? map['crop']?.toString() ?? 'Produce',
+        quantityKg: (map['quantity_kg'] as num?)?.toDouble() ?? (map['quantityKg'] as num?)?.toDouble() ?? 0.0,
+        status: map['status']?.toString() ?? 'BOOKED',
+        time: map['created_at']?.toString().substring(11, 16) ?? 'Scheduled',
+      );
 }
 
 class PoolCorridor {
@@ -47,6 +37,8 @@ class PoolCorridor {
   final double currentLoadKg;
   final String departureTime;
   final String destination;
+  final double soloFreightCostPerKg;
+  final double pooledFreightCostPerKg;
   final List<PoolStop> stops;
 
   const PoolCorridor({
@@ -58,14 +50,13 @@ class PoolCorridor {
     required this.currentLoadKg,
     required this.departureTime,
     required this.destination,
+    this.soloFreightCostPerKg = 6.0,
+    this.pooledFreightCostPerKg = 1.8,
     required this.stops,
   });
 
   double get utilizationPercentage =>
-      (currentLoadKg / maxCapacityKg * 100).clamp(0.0, 100.0);
-
-  double get soloFreightCostPerKg => 6.0;
-  double get pooledFreightCostPerKg => 1.8;
+      maxCapacityKg > 0 ? (currentLoadKg / maxCapacityKg * 100).clamp(0.0, 100.0) : 0.0;
 
   double calculateSavings(double farmerKg) {
     final soloCost = farmerKg * soloFreightCostPerKg;
@@ -75,84 +66,50 @@ class PoolCorridor {
 }
 
 class KisanPoolService {
-  /// Returns active logistics pooling corridors dynamically driven by current user context and Firestore.
+  static Future<List<PoolCorridor>> fetchActiveCorridors() async {
+    try {
+      final rows = await KisanApiService.instance.listPools();
+      return rows.map((p) {
+        final rawStops = (p['stops'] as List?) ?? [];
+        return PoolCorridor(
+          corridorId: p['id']?.toString() ?? '',
+          name: p['corridor_name']?.toString() ?? 'Regional Pool',
+          highway: p['highway']?.toString() ?? 'NH Corridor',
+          vehicleType: '${p['vehicle_type']} (${p['vehicle_number']})',
+          maxCapacityKg: (p['max_capacity_kg'] as num?)?.toDouble() ?? 2000.0,
+          currentLoadKg: (p['current_load_kg'] as num?)?.toDouble() ?? 0.0,
+          departureTime: p['departure_time']?.toString() ?? 'Today',
+          destination: p['destination']?.toString() ?? 'Wholesale Hub',
+          soloFreightCostPerKg: (p['solo_cost_per_kg'] as num?)?.toDouble() ?? 6.0,
+          pooledFreightCostPerKg: (p['pooled_cost_per_kg'] as num?)?.toDouble() ?? 1.8,
+          stops: rawStops.map((s) => PoolStop.fromMap(Map<String, dynamic>.from(s as Map))).toList(),
+        );
+      }).toList();
+    } catch (e) {
+      debugPrint('[KisanPoolService] Error fetching pools: $e');
+      return [];
+    }
+  }
+
+  static Future<Map<String, dynamic>> bookPoolSlot({
+    required String poolId,
+    required String cropName,
+    required double quantityKg,
+    required String pickupLocation,
+  }) async {
+    return await KisanApiService.instance.joinPool(
+      poolId,
+      cropName: cropName,
+      quantityKg: quantityKg,
+      pickupLocation: pickupLocation,
+    );
+  }
+
   static List<PoolCorridor> getActiveCorridors({
     String? currentFarmerName,
     String? currentLocation,
     String? currentCrop,
     double? currentQtyKg,
-  }) {
-    final user = FirebaseAuth.instance.currentUser;
-    final activeFarmerName = currentFarmerName ?? user?.displayName ?? 'My Farm';
-    final activeLocation = currentLocation ?? 'Udumalpet - Pollachi Road';
-    final activeCrop = currentCrop ?? 'Harvest Produce';
-    final activeQty = currentQtyKg ?? 250.0;
-
-    return [
-      PoolCorridor(
-        corridorId: 'POOL-NH83-01',
-        name: 'Pollachi - Coimbatore Central Hub',
-        highway: 'NH-83 Corridor',
-        vehicleType: 'Tata Ace Reefer (2.2T)',
-        maxCapacityKg: 2200,
-        currentLoadKg: (1350 + activeQty).clamp(0.0, 2200.0),
-        departureTime: 'Today 04:30 PM',
-        destination: 'Coimbatore Wholesale Agri Terminal',
-        stops: [
-          PoolStop(
-            farmerName: '$activeFarmerName (You)',
-            location: activeLocation,
-            crop: activeCrop,
-            quantityKg: activeQty,
-            status: 'Booked',
-            time: '04:30 PM',
-          ),
-          const PoolStop(
-            farmerName: 'Murugan P.',
-            location: 'Kinathukadavu Highway',
-            crop: 'Green Chilli & Capsicum',
-            quantityKg: 450,
-            status: 'Scheduled',
-            time: '05:15 PM',
-          ),
-          const PoolStop(
-            farmerName: 'Selvaraj K.',
-            location: 'Malumichampatti Junction',
-            crop: 'Fresh Drumstick & Palak',
-            quantityKg: 900,
-            status: 'Scheduled',
-            time: '06:00 PM',
-          ),
-        ],
-      ),
-      const PoolCorridor(
-        corridorId: 'POOL-NH44-02',
-        name: 'Salem - Erode - Coimbatore Route',
-        highway: 'NH-544 Expressway',
-        vehicleType: 'Mahindra Bolero Maxi Truck (2.5T)',
-        maxCapacityKg: 2500,
-        currentLoadKg: 1600,
-        departureTime: 'Tomorrow 05:00 AM',
-        destination: 'Kovai Fresh Retail Logistics Hub',
-        stops: [
-          PoolStop(
-            farmerName: 'Kavitha S.',
-            location: 'Salem Mango Belt',
-            crop: 'Alphonso Mango',
-            quantityKg: 700,
-            status: 'Scheduled',
-            time: '05:30 AM',
-          ),
-          PoolStop(
-            farmerName: 'Suresh Patil',
-            location: 'Perundurai Bypass',
-            crop: 'Sweet Corn',
-            quantityKg: 900,
-            status: 'Scheduled',
-            time: '06:45 AM',
-          ),
-        ],
-      ),
-    ];
-  }
+  }) =>
+      [];
 }

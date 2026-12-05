@@ -1,8 +1,8 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../screens/farmer_chats_screen.dart';
 import '../screens/role_screen.dart';
+import '../services/kisan_api_service.dart';
 
 class CustomHeader extends StatelessWidget {
   final String farmerName;
@@ -529,9 +529,7 @@ class CustomHeader extends StatelessWidget {
     BuildContext context,
   ) async {
     try {
-      await FirebaseAuth
-          .instance
-          .signOut();
+      await KisanApiService.instance.logout();
 
       if (!context.mounted) {
         return;

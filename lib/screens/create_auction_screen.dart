@@ -1,7 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../services/kisan_api_service.dart';
+import 'verification_status_screen.dart';
 
 class CreateAuctionScreen extends StatefulWidget {
   const CreateAuctionScreen({
@@ -2166,6 +2166,9 @@ class _CreateAuctionScreenState
   // ============================================================
 
   Future<void> _createAuction() async {
+    if (!VerificationStatusScreen.guardVerifiedAction(context)) {
+      return;
+    }
     // ==========================================================
     // PRODUCT
     // ==========================================================
@@ -2225,12 +2228,9 @@ class _CreateAuctionScreenState
     // USER
     // ==========================================================
 
-    final User? user =
-        FirebaseAuth.instance
-            .currentUser;
+    final String farmerId = KisanApiService.instance.currentUserId;
 
-    if (user ==
-        null) {
+    if (farmerId.isEmpty) {
       _showMessage(
         'Please login again',
       );
@@ -2238,149 +2238,25 @@ class _CreateAuctionScreenState
       return;
     }
 
-    // ==========================================================
-    // START
-    // ==========================================================
-
     setState(() {
-      _isCreating =
-          true;
+      _isCreating = true;
     });
 
     try {
-      // ========================================================
-      // DURATION
-      // ========================================================
-
-      final Duration duration =
-          _getDuration();
-
-      final DateTime endTime =
-          _selectedStartTime
-              .add(
-        duration,
-      );
-
-      // ========================================================
-      // STATUS
-      // ========================================================
-
-      final DateTime now =
-          DateTime.now();
-
-      final String status =
-          _selectedStartTime
-                  .isAfter(
-                    now,
-                  )
-              ? 'upcoming'
-              : 'active';
-
-      // ========================================================
-      // FIRESTORE
-      // ========================================================
-
-      await FirebaseFirestore
-          .instance
-          .collection(
-            'auctions',
-          )
-          .add({
-        // ======================================================
-        // FARMER
-        // ======================================================
-
-        'farmerId':
-            user.uid,
-
-        // ======================================================
-        // PRODUCT
-        // ======================================================
-
-        'productId':
-            _selectedProduct!
-                .toLowerCase()
-                .replaceAll(
-                  ' ',
-                  '_',
-                ),
-
-        'productName':
-            _selectedProduct,
-
-        'category':
-            _selectedCategory,
-
-        'imageAsset':
-            _selectedImage,
-
-        // ======================================================
-        // AUCTION DETAILS
-        // ======================================================
-
-        'quantity':
-            quantity,
-
-        'unit':
-            _selectedUnit,
-
-        'quality':
-            _selectedQuality,
-
-        'startPrice':
-            price,
-
-        'highestBid':
-            price,
-
-        'bidCount':
-            0,
-
-        // ======================================================
-        // TIME
-        // ======================================================
-
-        'duration':
-            _selectedDuration,
-
-        'startTime':
-            Timestamp.fromDate(
-          _selectedStartTime,
-        ),
-
-        'endTime':
-            Timestamp.fromDate(
-          endTime,
-        ),
-
-        // ======================================================
-        // DESCRIPTION
-        // ======================================================
-
-        'description':
-            _descriptionController
-                .text
-                .trim(),
-
-        // ======================================================
-        // STATUS
-        // ======================================================
-
-        'status':
-            status,
-
-        // ======================================================
-        // CREATED
-        // ======================================================
-
-        'createdAt':
-            FieldValue
-                .serverTimestamp(),
+      final Duration duration = _getDuration();
+      await KisanApiService.instance.createAuction({
+        'farmer_id': farmerId,
+        'crop_id': _selectedProduct ?? 'Organic Tomato',
+        'variety': _selectedQuality,
+        'mode': 'ASCENDING',
+        'quantity_kg': quantity,
+        'unit': _selectedUnit,
+        'start_price': price,
+        'min_price': (price * 0.85).roundToDouble(),
+        'price_step': 2.0,
+        'duration_minutes': duration.inMinutes,
+        'quality_grade': _selectedQuality,
       });
-
-      // ========================================================
-      // SUCCESS
-      // ========================================================
 
       if (!mounted) {
         return;
@@ -2390,32 +2266,27 @@ class _CreateAuctionScreenState
         context,
       ).showSnackBar(
         const SnackBar(
-          content:
-              Text(
-            'Auction created successfully',
-          ),
-
-          backgroundColor:
-              primaryGreen,
+          content: Text('Auction created successfully'),
+          backgroundColor: primaryGreen,
         ),
       );
 
-      Navigator.pop(
-        context,
-      );
+      Navigator.pop(context);
+    } on KisanApiException catch (e) {
+      if (!mounted) return;
+      _showMessage(e.message);
     } catch (e) {
       if (!mounted) {
         return;
       }
 
       _showMessage(
-        'Failed to create auction. Please try again.',
+        'Failed to create auction: $e',
       );
     } finally {
       if (mounted) {
         setState(() {
-          _isCreating =
-              false;
+          _isCreating = false;
         });
       }
     }

@@ -1,8 +1,9 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import 'main_screen.dart';
+import '../services/kisan_api_service.dart';
+import '../services/language_service.dart';
+import '../widgets/language_switch_button.dart';
+import 'verification_status_screen.dart';
 
 class BuyerRegistrationScreen extends StatefulWidget {
   const BuyerRegistrationScreen({super.key});
@@ -19,10 +20,27 @@ class _BuyerRegistrationScreenState
   final _nameController = TextEditingController();
   final _shopNameController = TextEditingController();
   final _usernameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _buyerOtherController = TextEditingController();
+  final _businessRegController = TextEditingController();
+  final _gstinController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _stateController = TextEditingController(text: 'Tamil Nadu');
+  final _districtController = TextEditingController(text: 'Coimbatore');
+  final _villageController = TextEditingController();
+  final _usualCropsController = TextEditingController(text: 'Vegetables, Fruits, Grains');
+  final _monthlyVolController = TextEditingController(text: '500');
+  final _idLast4Controller = TextEditingController();
+  final _otpController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
+  String _buyerType = 'retailer';
+  String _idType = 'Aadhaar';
   bool _loading = false;
+  bool _sendingOtp = false;
+  bool _consentGiven = false;
+  String? _devOtpHint;
   bool _hidePassword = true;
   bool _hideConfirmPassword = true;
 
@@ -31,13 +49,58 @@ class _BuyerRegistrationScreenState
   static const Color card = Color(0xFF151515);
 
   @override
+  void initState() {
+    super.initState();
+    LanguageService.currentLocaleNotifier.addListener(_onLangChanged);
+  }
+
+  void _onLangChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    LanguageService.currentLocaleNotifier.removeListener(_onLangChanged);
     _nameController.dispose();
     _shopNameController.dispose();
     _usernameController.dispose();
+    _emailController.dispose();
+    _buyerOtherController.dispose();
+    _businessRegController.dispose();
+    _gstinController.dispose();
+    _addressController.dispose();
+    _stateController.dispose();
+    _districtController.dispose();
+    _villageController.dispose();
+    _usualCropsController.dispose();
+    _monthlyVolController.dispose();
+    _idLast4Controller.dispose();
+    _otpController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _sendOtp() async {
+    final phone = _usernameController.text.trim();
+    if (phone.length < 10) {
+      _showError(tr('enter_valid_phone'));
+      return;
+    }
+    setState(() => _sendingOtp = true);
+    try {
+      final res = await KisanApiService.instance.sendOtp(phone: phone, role: 'buyer');
+      if (mounted) {
+        setState(() => _devOtpHint = res['dev_otp']?.toString());
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr('otp_sent_msg'))),
+        );
+      }
+    } catch (e) {
+      _showError(e.toString());
+    } finally {
+      if (mounted) setState(() => _sendingOtp = false);
+    }
   }
 
   // ============================================================
@@ -51,134 +114,95 @@ class _BuyerRegistrationScreenState
 
     FocusScope.of(context).unfocus();
 
-    final name = _nameController.text.trim();
-    final shopName = _shopNameController.text.trim();
-    final rawInput = _usernameController.text.trim();
-    final password = _passwordController.text;
-
-    final bool isEmail = rawInput.contains('@');
-    final String cleanUsername = isEmail
-        ? rawInput.split('@').first.toLowerCase().replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '')
-        : rawInput.toLowerCase().replaceAll(' ', '_').replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '');
-
-    if (cleanUsername.isEmpty) {
-      _showError('Invalid username.');
+    if (_buyerType == 'other' && _buyerOtherController.text.trim().isEmpty) {
+      _showError(tr('specify_other_buyer_type'));
+      return;
+    }
+    if (!_consentGiven) {
+      _showError(tr('consent_required_error'));
       return;
     }
 
-    final String email = isEmail ? rawInput.toLowerCase() : '$cleanUsername@kisanai.app';
+    final confirmed = await _showReviewModal();
+    if (confirmed != true) return;
+
+    final name = _nameController.text.trim();
+    final shopName = _shopNameController.text.trim();
+    final phone = _usernameController.text.trim();
+    final password = _passwordController.text;
+    final state = _stateController.text.trim().isNotEmpty
+        ? _stateController.text.trim()
+        : 'Tamil Nadu';
+    final district = _districtController.text.trim().isNotEmpty
+        ? _districtController.text.trim()
+        : 'Coimbatore';
+    final address = _addressController.text.trim();
+    final gstin = _gstinController.text.trim();
+    final idLast4 = _idLast4Controller.text.trim();
+
+    if (phone.length < 10) {
+      _showError(tr('enter_valid_phone'));
+      return;
+    }
 
     setState(() {
       _loading = true;
     });
 
     try {
-      // ========================================================
-      // INTERNAL EMAIL & FIREBASE AUTH
-      // ========================================================
+      final docs = <Map<String, String>>[
+        {
+          'doc_type': _idType.toUpperCase().replaceAll(' ', '_'),
+          'masked_number': 'XXXX-$idLast4',
+          'file_ref': 'buyer_id_${phone}_$idLast4.jpg',
+        },
+        if (gstin.isNotEmpty)
+          {
+            'doc_type': 'GST_CERTIFICATE',
+            'masked_number': gstin,
+            'file_ref': 'gst_$phone.pdf',
+          },
+        if (_businessRegController.text.trim().isNotEmpty)
+          {
+            'doc_type': 'BUSINESS_LICENSE',
+            'masked_number': _businessRegController.text.trim(),
+            'file_ref': 'bizreg_$phone.pdf',
+          },
+      ];
 
-      UserCredential credential;
-      try {
-        credential = await FirebaseAuth.instance
-            .createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-      } on FirebaseAuthException catch (authError) {
-        if (authError.code == 'invalid-email' && !isEmail) {
-          credential = await FirebaseAuth.instance
-              .createUserWithEmailAndPassword(
-            email: '$cleanUsername@kisanai.app',
-            password: password,
-          );
-        } else {
-          rethrow;
-        }
-      }
-
-      final user = credential.user;
-
-      if (user == null) {
-        throw Exception(
-          'Unable to create your account.',
-        );
-      }
-
-      // ========================================================
-      // FIRESTORE PROFILE (Authenticated request.auth.uid == user.uid)
-      // ========================================================
-
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .set({
-        'uid': user.uid,
-        'name': name,
-        'shopName': shopName,
-        'username': cleanUsername,
-        'email': email,
-        'role': 'buyer',
-        'phone': '',
-        'deliveryAddress': '',
-        'location': '',
-        'district': '',
-        'state': '',
-        'profileAvatar': 'buyer_1',
-        'createdAt':
-            FieldValue.serverTimestamp(),
-        'updatedAt':
-            FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      await KisanApiService.instance.registerUser(
+        name: name,
+        phone: phone,
+        password: password,
+        role: 'buyer',
+        preferredLanguage: LanguageService.currentLocaleNotifier.value,
+        email: _emailController.text.trim(),
+        locationId: 'loc_cbe_central',
+        state: state,
+        district: district,
+        village: _villageController.text.trim(),
+        address: address,
+        buyerType: _buyerType,
+        buyerTypeOther: _buyerOtherController.text.trim(),
+        businessName: shopName,
+        businessRegNo: _businessRegController.text.trim(),
+        gstin: gstin,
+        usualCrops: _usualCropsController.text.trim(),
+        monthlyVolumeKg: double.tryParse(_monthlyVolController.text.trim()) ?? 500.0,
+        idType: _idType,
+        idNumberLast4: idLast4,
+        documents: docs,
+        consentGiven: _consentGiven,
+        otpCode: _otpController.text.trim().isNotEmpty ? _otpController.text.trim() : null,
+      );
 
       if (!mounted) return;
-
-      // ========================================================
-      // GO TO BUYER MAIN SCREEN
-      // ========================================================
-
-      Navigator.pushAndRemoveUntil(
+      await VerificationStatusScreen.navigateAfterAuth(
         context,
-        MaterialPageRoute(
-          builder: (context) =>
-              const MainScreen(),
-        ),
-        (route) => false,
+        fallbackRole: 'buyer',
       );
-    } on FirebaseAuthException catch (e) {
-      String message = 'Registration failed.';
-
-      switch (e.code) {
-        case 'email-already-in-use':
-          message =
-              'This username is already registered.';
-          break;
-
-        case 'weak-password':
-          message =
-              'Password must be at least 6 characters.';
-          break;
-
-        case 'invalid-email':
-          message =
-              'Invalid username.';
-          break;
-
-        case 'operation-not-allowed':
-          message =
-              'Email/password authentication is not enabled in Firebase.';
-          break;
-
-        case 'network-request-failed':
-          message =
-              'Please check your internet connection.';
-          break;
-
-        default:
-          message =
-              e.message ?? 'Registration failed.';
-      }
-
-      _showError(message);
+    } on KisanApiException catch (e) {
+      _showError(e.message);
     } catch (e) {
       _showError(
         e.toString().replaceFirst(
@@ -245,16 +269,22 @@ class _BuyerRegistrationScreenState
                 // BACK
                 // ==================================================
 
-                IconButton(
-                  onPressed: _loading
-                      ? null
-                      : () {
-                          Navigator.pop(context);
-                        },
-                  icon: const Icon(
-                    Icons.arrow_back_rounded,
-                    color: Colors.white,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    IconButton(
+                      onPressed: _loading
+                          ? null
+                          : () {
+                              Navigator.pop(context);
+                            },
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const LanguageSwitchButton(compact: true),
+                  ],
                 ),
 
                 const SizedBox(height: 18),
@@ -401,15 +431,14 @@ class _BuyerRegistrationScreenState
                 // USERNAME
                 // ==================================================
 
-                _fieldLabel('Username'),
+                _fieldLabel('Mobile Number'),
 
                 const SizedBox(height: 7),
 
                 TextFormField(
                   controller: _usernameController,
                   enabled: !_loading,
-                  textCapitalization:
-                      TextCapitalization.none,
+                  keyboardType: TextInputType.phone,
                   textInputAction:
                       TextInputAction.next,
                   style: const TextStyle(
@@ -418,28 +447,290 @@ class _BuyerRegistrationScreenState
                   ),
                   cursorColor: orange,
                   validator: (value) {
-                    final username =
+                    final phone =
                         value?.trim() ?? '';
 
-                    if (username.isEmpty) {
-                      return 'Enter a username or email';
-                    }
-
-                    if (username.length < 3) {
-                      return 'Minimum 3 characters';
-                    }
-
-                    if (username.contains(' ')) {
-                      return 'Cannot contain spaces (use _ instead)';
+                    if (phone.length < 10) {
+                      return 'Enter 10-digit mobile number';
                     }
 
                     return null;
                   },
                   decoration: _inputDecoration(
-                    hint: 'e.g. buyer_kovai or name@email.com',
-                    icon:
-                        Icons.alternate_email_rounded,
+                    hint: 'e.g. 9876543211',
+                    icon: Icons.phone_outlined,
                   ),
+                ),
+
+                const SizedBox(height: 17),
+
+                _fieldLabel(tr('buyer_type')),
+
+                const SizedBox(height: 7),
+
+                DropdownButtonFormField<String>(
+                  initialValue: _buyerType,
+                  dropdownColor: card,
+                  isExpanded: true,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: _inputDecoration(
+                    hint: tr('select_buyer_type'),
+                    icon: Icons.business_center_outlined,
+                  ),
+                  items: [
+                    DropdownMenuItem(value: 'retailer', child: Text(tr('buyer_type_retailer'))),
+                    DropdownMenuItem(value: 'wholesaler', child: Text(tr('buyer_type_wholesaler'))),
+                    DropdownMenuItem(value: 'restaurant_hotel', child: Text(tr('buyer_type_hotel'))),
+                    DropdownMenuItem(value: 'fpo_cooperative', child: Text(tr('buyer_type_fpo'))),
+                    DropdownMenuItem(value: 'food_processor', child: Text(tr('buyer_type_processor'))),
+                    DropdownMenuItem(value: 'exporter', child: Text(tr('buyer_type_exporter'))),
+                    DropdownMenuItem(value: 'supermarket', child: Text(tr('buyer_type_supermarket'))),
+                    DropdownMenuItem(value: 'other', child: Text(tr('other_specify'))),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setState(() => _buyerType = v);
+                  },
+                ),
+
+                if (_buyerType == 'other') ...[
+                  const SizedBox(height: 14),
+                  _fieldLabel('${tr('specify_other_buyer_type')} *'),
+                  const SizedBox(height: 7),
+                  TextFormField(
+                    controller: _buyerOtherController,
+                    enabled: !_loading,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    cursorColor: orange,
+                    validator: (v) => (_buyerType == 'other' && (v == null || v.trim().isEmpty))
+                        ? tr('specify_other_buyer_type')
+                        : null,
+                    decoration: _inputDecoration(
+                      hint: tr('specify_other_buyer_hint'),
+                      icon: Icons.edit_note,
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 17),
+
+                _fieldLabel('${tr('email')} (${tr('optional')})'),
+                const SizedBox(height: 7),
+                TextFormField(
+                  controller: _emailController,
+                  enabled: !_loading,
+                  keyboardType: TextInputType.emailAddress,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  cursorColor: orange,
+                  decoration: _inputDecoration(
+                    hint: 'buyer@business.in',
+                    icon: Icons.email_outlined,
+                  ),
+                ),
+
+                const SizedBox(height: 17),
+
+                _fieldLabel(tr('address')),
+
+                const SizedBox(height: 7),
+
+                TextFormField(
+                  controller: _addressController,
+                  enabled: !_loading,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  cursorColor: orange,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? tr('enter_delivery_address')
+                      : null,
+                  decoration: _inputDecoration(
+                    hint: tr('shop_address_hint'),
+                    icon: Icons.location_on_outlined,
+                  ),
+                ),
+
+                const SizedBox(height: 17),
+
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _fieldLabel(tr('state_label')),
+                          const SizedBox(height: 7),
+                          TextFormField(
+                            controller: _stateController,
+                            enabled: !_loading,
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                            cursorColor: orange,
+                            decoration: _inputDecoration(
+                              hint: tr('state_label'),
+                              icon: Icons.public,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _fieldLabel(tr('district')),
+                          const SizedBox(height: 7),
+                          TextFormField(
+                            controller: _districtController,
+                            enabled: !_loading,
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                            cursorColor: orange,
+                            decoration: _inputDecoration(
+                              hint: tr('district'),
+                              icon: Icons.map_outlined,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 17),
+
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _fieldLabel('${tr('business_reg_no')} (${tr('optional')})'),
+                          const SizedBox(height: 7),
+                          TextFormField(
+                            controller: _businessRegController,
+                            enabled: !_loading,
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                            cursorColor: orange,
+                            decoration: _inputDecoration(
+                              hint: 'FSSAI / Udyam / Trade No',
+                              icon: Icons.badge_outlined,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _fieldLabel(tr('gstin_optional')),
+                          const SizedBox(height: 7),
+                          TextFormField(
+                            controller: _gstinController,
+                            enabled: !_loading,
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                            cursorColor: orange,
+                            decoration: _inputDecoration(
+                              hint: 'GSTIN',
+                              icon: Icons.receipt_long_outlined,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 17),
+
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _fieldLabel(tr('usual_crops_label')),
+                          const SizedBox(height: 7),
+                          TextFormField(
+                            controller: _usualCropsController,
+                            enabled: !_loading,
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                            cursorColor: orange,
+                            decoration: _inputDecoration(
+                              hint: 'Vegetables, Fruits',
+                              icon: Icons.eco_outlined,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _fieldLabel(tr('monthly_volume_label')),
+                          const SizedBox(height: 7),
+                          TextFormField(
+                            controller: _monthlyVolController,
+                            enabled: !_loading,
+                            keyboardType: TextInputType.number,
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                            cursorColor: orange,
+                            decoration: _inputDecoration(
+                              hint: '500',
+                              icon: Icons.scale_outlined,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 17),
+
+                _fieldLabel('KYC ID Proof (For Ops Verification)'),
+
+                const SizedBox(height: 7),
+
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        value: _idType,
+                        dropdownColor: card,
+                        style: const TextStyle(color: Colors.white, fontSize: 13),
+                        decoration: _inputDecoration(
+                          hint: 'ID Type',
+                          icon: Icons.badge_outlined,
+                        ),
+                        items: const ['Aadhaar', 'PAN', 'GST Certificate']
+                            .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setState(() => _idType = v);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _idLast4Controller,
+                        enabled: !_loading,
+                        keyboardType: TextInputType.number,
+                        maxLength: 4,
+                        style: const TextStyle(color: Colors.white, fontSize: 14),
+                        cursorColor: orange,
+                        validator: (v) => (v == null || v.trim().length != 4)
+                            ? 'Last 4 digits'
+                            : null,
+                        decoration: _inputDecoration(
+                          hint: 'Last 4 digits',
+                          icon: Icons.pin_outlined,
+                        ).copyWith(counterText: ''),
+                      ),
+                    ),
+                  ],
                 ),
 
                 const SizedBox(height: 17),
@@ -566,7 +857,72 @@ class _BuyerRegistrationScreenState
                   ),
                 ),
 
-                const SizedBox(height: 27),
+                const SizedBox(height: 17),
+
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: card,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('optional_otp_verification'),
+                        style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
+                      if (_devOtpHint != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            'Dev/Sample OTP: $_devOtpHint',
+                            style: const TextStyle(color: orange, fontSize: 12),
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _otpController,
+                              enabled: !_loading,
+                              keyboardType: TextInputType.number,
+                              style: const TextStyle(color: Colors.white, fontSize: 14),
+                              decoration: _inputDecoration(
+                                hint: tr('enter_otp'),
+                                icon: Icons.sms_outlined,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: _sendingOtp ? null : _sendOtp,
+                            child: Text(_sendingOtp ? '...' : tr('send_otp')),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _consentGiven,
+                  activeColor: orange,
+                  onChanged: _loading
+                      ? null
+                      : (v) => setState(() => _consentGiven = v == true),
+                  title: Text(
+                    tr('consent_checkbox_label'),
+                    style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                  ),
+                ),
+
+                const SizedBox(height: 15),
 
                 // ==================================================
                 // REGISTER BUTTON
@@ -695,6 +1051,71 @@ class _BuyerRegistrationScreenState
   // ============================================================
   // LABEL
   // ============================================================
+
+  Future<bool?> _showReviewModal() {
+    final buyerDisplay = _buyerType == 'other'
+        ? '${tr('other_specify')}: ${_buyerOtherController.text.trim()}'
+        : _buyerType;
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: card,
+        title: Text(
+          tr('review_before_submit'),
+          style: const TextStyle(color: orange, fontWeight: FontWeight.bold),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _reviewRow(tr('full_name'), _nameController.text.trim()),
+              _reviewRow(tr('business_name'), _shopNameController.text.trim()),
+              _reviewRow(tr('buyer_type'), buyerDisplay),
+              _reviewRow(tr('phone_number'), _usernameController.text.trim()),
+              _reviewRow(
+                tr('district'),
+                '${_districtController.text.trim()}, ${_stateController.text.trim()}',
+              ),
+              _reviewRow(tr('usual_crops_label'), _usualCropsController.text.trim()),
+              const SizedBox(height: 8),
+              Text(
+                tr('verification_pending_notice'),
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr('back_button'), style: const TextStyle(color: Colors.white70)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: orange, foregroundColor: Colors.black),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('submit_application')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reviewRow(String label, String val) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 110,
+              child: Text(label, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+            ),
+            Expanded(
+              child: Text(val, style: const TextStyle(color: Colors.white, fontSize: 12.5)),
+            ),
+          ],
+        ),
+      );
 
   Widget _fieldLabel(String text) {
     return Text(

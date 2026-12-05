@@ -1,39 +1,43 @@
-import 'package:flutter/foundation.dart';
-
 class ApiConfig {
-  /// Authoritative production cloud backend URL (Permanent HTTPS)
-  static const String hostedCloudApiUrl = 'https://kisanlinkai-backend.onrender.com';
+  /// Authoritative production cloud backend URL (Permanent HTTPS, non-localhost)
+  static const String hostedCloudApiUrl = String.fromEnvironment(
+    'KISANAI_API_URL',
+    defaultValue: 'https://kisanlinkai-backend.onrender.com',
+  );
 
-  /// Override this if testing with a custom cloud host
+  /// Secondary Render blueprint alias in case service is provisioned as kisanai-cloud-api
+  static const String hostedCloudFallbackUrl =
+      'https://kisanai-cloud-api.onrender.com';
+
+  /// Override this when pointing the app to a custom HTTPS cloud deployment
   static String? customBackendUrl;
 
-  /// Razorpay Key ID
+  /// Razorpay Key ID (Test / Sandbox)
   static const String defaultRazorpayKeyId = 'rzp_test_TOT4ASXnGKXbXF';
 
   /// Cached working URL
   static String? _workingBackendUrl;
 
-  /// Returns candidate URLs in order of priority based on environment
+  /// Returns candidate cloud backend URLs in order of priority (no localhost defaults)
   static List<String> get candidateBackendUrls {
+    final List<String> list = [];
     if (customBackendUrl != null && customBackendUrl!.isNotEmpty) {
-      return [customBackendUrl!];
+      list.add(customBackendUrl!);
     }
-    if (_workingBackendUrl != null && _workingBackendUrl!.isNotEmpty) {
-      return [_workingBackendUrl!];
+    if (_workingBackendUrl != null &&
+        _workingBackendUrl!.isNotEmpty &&
+        !list.contains(_workingBackendUrl)) {
+      list.add(_workingBackendUrl!);
     }
-
-    if (kIsWeb) {
-      return [hostedCloudApiUrl, 'http://localhost:8000'];
+    if (!list.contains(hostedCloudApiUrl)) {
+      list.add(hostedCloudApiUrl);
     }
-
-    // HTTPS cloud endpoint is always primary
-    return [
-      hostedCloudApiUrl,
-      'http://10.0.2.2:8000', // Local emulator fallback
-    ];
+    if (!list.contains(hostedCloudFallbackUrl)) {
+      list.add(hostedCloudFallbackUrl);
+    }
+    return list;
   }
 
-  /// Resolves the payment backend base URL
   static String get paymentBackendUrl {
     if (_workingBackendUrl != null && _workingBackendUrl!.isNotEmpty) {
       return _workingBackendUrl!;
@@ -45,6 +49,6 @@ class ApiConfig {
   }
 
   static void setWorkingUrl(String url) {
-    _workingBackendUrl = url;
+    _workingBackendUrl = url.replaceAll(RegExp(r'/+$'), '');
   }
 }

@@ -281,4 +281,84 @@ class OrderModel {
       updatedAt: map['updatedAt'] is Timestamp ? map['updatedAt'] : null,
     );
   }
+
+  static String mapBackendStatusToUi(String? rawStatus) {
+    switch ((rawStatus ?? '').toUpperCase()) {
+      case 'DEMAND_POSTED':
+        return 'Demand Posted';
+      case 'ACCEPTED':
+        return 'Accepted';
+      case 'PARTNER_ASSIGNED':
+        return 'Partner Assigned';
+      case 'READY_FOR_PICKUP':
+        return 'Ready for Pickup';
+      case 'IN_TRANSIT':
+        return 'Out for Delivery';
+      case 'DELIVERED':
+      case 'SETTLED':
+        return 'Delivered';
+      case 'CANCELLED':
+        return 'Cancelled';
+      case 'DISPUTED':
+        return 'Disputed';
+      default:
+        return rawStatus ?? 'Demand Posted';
+    }
+  }
+
+  factory OrderModel.fromBackendMap(Map<String, dynamic> map) {
+    final qty = (map['quantity'] as num?)?.toDouble() ?? 1.0;
+    final price = (map['agreed_price'] as num?)?.toDouble() ?? 0.0;
+    final produceTotal = (map['produce_total'] as num?)?.toDouble() ?? (qty * price);
+    final deliveryFee = (map['delivery_fee'] as num?)?.toDouble() ?? 0.0;
+    final totalAmt = (map['total_amount'] as num?)?.toDouble() ?? (produceTotal + deliveryFee);
+    final cropName = map['crop_name']?.toString() ?? 'Produce';
+    final uiStatus = mapBackendStatusToUi(map['status']?.toString());
+    final createdStr = map['created_at']?.toString();
+    final createdTs = createdStr != null && DateTime.tryParse(createdStr) != null
+        ? Timestamp.fromDate(DateTime.parse(createdStr))
+        : null;
+
+    return OrderModel(
+      orderId: map['order_number']?.toString() ?? map['id']?.toString() ?? '',
+      buyerId: map['buyer_id']?.toString() ?? '',
+      buyerName: map['buyer_name']?.toString() ?? 'Buyer',
+      buyerPhone: map['buyer_phone']?.toString() ?? '',
+      deliveryAddress: map['drop_location_name']?.toString() ?? map['drop_name']?.toString() ?? 'Coimbatore Hub',
+      farmerId: map['farmer_id']?.toString() ?? '',
+      farmerName: map['farmer_name']?.toString() ?? (uiStatus == 'Demand Posted' ? 'Awaiting Farmer Acceptance' : 'Verified Farmer'),
+      farmerPhone: map['farmer_phone']?.toString() ?? '',
+      farmerLocation: map['pickup_location_name']?.toString() ?? map['pickup_name']?.toString() ?? 'Regional Farm',
+      items: [
+        OrderItemModel(
+          productId: map['crop_id']?.toString() ?? '',
+          name: cropName,
+          quantity: qty,
+          unit: map['unit']?.toString() ?? 'kg',
+          price: price,
+          itemTotal: produceTotal,
+          farmerId: map['farmer_id']?.toString() ?? '',
+          farmerName: map['farmer_name']?.toString() ?? 'Farmer',
+          location: map['pickup_location_name']?.toString() ?? '',
+        ),
+      ],
+      subtotal: produceTotal,
+      deliveryFee: deliveryFee,
+      totalAmount: totalAmt,
+      paymentMethod: 'KisanAI Escrow',
+      paymentStatus: map['payment_status']?.toString() ?? 'ESCROW_RESERVED',
+      orderStatus: uiStatus,
+      deliveryStatus: uiStatus,
+      deliveryPartnerId: map['delivery_partner_id']?.toString(),
+      deliveryPartnerName: map['partner_name']?.toString(),
+      deliveryPartnerPhone: map['partner_phone']?.toString(),
+      pickupLatitude: (map['pickup_lat'] as num?)?.toDouble(),
+      pickupLongitude: (map['pickup_lng'] as num?)?.toDouble(),
+      dropLatitude: (map['drop_lat'] as num?)?.toDouble(),
+      dropLongitude: (map['drop_lng'] as num?)?.toDouble(),
+      pickupOtp: map['pickup_otp']?.toString(),
+      deliveryOtp: map['delivery_otp']?.toString(),
+      createdAt: createdTs,
+    );
+  }
 }

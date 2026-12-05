@@ -1,8 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../models/order_model.dart';
+import '../services/kisan_api_service.dart';
 import '../services/language_service.dart';
 import '../widgets/vehicle_assignment_sheet.dart';
 import 'tracking/buyer_order_details_screen.dart';
@@ -154,9 +154,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final userId = KisanApiService.instance.currentUserId;
 
-    if (user == null) {
+    if (userId.isEmpty) {
       return const Scaffold(
         backgroundColor: background,
         body: Center(
@@ -176,7 +176,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            Expanded(child: _ordersList(context, user.uid)),
+            Expanded(child: _ordersList(context, userId)),
             _bottomNavigation(context),
           ],
         ),
@@ -189,17 +189,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
   // ============================================================
 
   Widget _ordersList(BuildContext context, String uid) {
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance
-          .collection('orders')
-          .where('buyerId', isEqualTo: uid)
-          .snapshots(),
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: KisanApiService.instance.streamNormalizedOrders(buyerId: uid),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return _errorState(snapshot.error.toString());
         }
 
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
           return const Center(
             child: CircularProgressIndicator(
               color: green,
@@ -208,7 +205,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           );
         }
 
-        final docs = snapshot.data?.docs ?? [];
+        final docs = snapshot.data ?? [];
 
         if (docs.isEmpty) {
           return Column(
@@ -225,28 +222,28 @@ class _OrdersScreenState extends State<OrdersScreen> {
         }
 
         final sortedDocs = [...docs]..sort((a, b) {
-            final aTime = _timestampValue(a.data()['createdAt']);
-            final bTime = _timestampValue(b.data()['createdAt']);
+            final aTime = _timestampValue(a['createdAt']);
+            final bTime = _timestampValue(b['createdAt']);
             return bTime.compareTo(aTime);
           });
 
-        final ongoingDocs = sortedDocs.where((doc) {
+        final ongoingDocs = sortedDocs.where((data) {
           final status =
-              doc.data()['orderStatus']?.toString().toLowerCase().trim() ?? '';
+              data['orderStatus']?.toString().toLowerCase().trim() ?? '';
           return status != 'delivered' &&
               status != 'completed' &&
               status != 'cancelled';
         }).toList();
 
-        final deliveredDocs = sortedDocs.where((doc) {
+        final deliveredDocs = sortedDocs.where((data) {
           final status =
-              doc.data()['orderStatus']?.toString().toLowerCase().trim() ?? '';
+              data['orderStatus']?.toString().toLowerCase().trim() ?? '';
           return status == 'delivered' || status == 'completed';
         }).toList();
 
-        final cancelledDocs = sortedDocs.where((doc) {
+        final cancelledDocs = sortedDocs.where((data) {
           final status =
-              doc.data()['orderStatus']?.toString().toLowerCase().trim() ?? '';
+              data['orderStatus']?.toString().toLowerCase().trim() ?? '';
           return status == 'cancelled';
         }).toList();
 
@@ -271,9 +268,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 color: green,
                 backgroundColor: card,
                 onRefresh: () async {
-                  await Future.delayed(
-                    const Duration(milliseconds: 400),
-                  );
+                  await KisanApiService.instance.fetchNormalizedOrders(buyerId: uid);
+                  if (mounted) setState(() {});
                 },
                 child: visibleDocs.isEmpty
                     ? _filteredEmptyState()
@@ -285,11 +281,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             const EdgeInsets.fromLTRB(14, 4, 14, 24),
                         itemCount: visibleDocs.length,
                         itemBuilder: (context, index) {
-                          final doc = visibleDocs[index];
+                          final data = visibleDocs[index];
+                          final id = (data['docId'] ?? data['id'] ?? data['orderId'] ?? '').toString();
                           return _orderCard(
                             context,
-                            doc.id,
-                            doc.data(),
+                            id,
+                            data,
                           );
                         },
                       ),
@@ -1263,7 +1260,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 Text(
                   isDelivered
                       ? 'Order delivered successfully!'
-                      : 'Your order is on the way!',
+                      : 'Delivery partner is bringing your order.',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 15,
@@ -1381,10 +1378,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
             child: GestureDetector(
               onTap: () {
                 if (!selected) {
-                  _snack(
-                    context,
-                    '${items[index].$2} navigation is handled by your app shell.',
-                  );
+                  Navigator.pop(context);
+                  if (index == 0 || index == 1) {
+                    Navigator.pushReplacement(
+                      context,
+                      MaterialPageRoute(builder: (_) => const OrdersScreen()),
+                    );
+                  }
                 }
               },
               child: Container(
@@ -1678,20 +1678,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
           paymentMethod == 'Card' ||
           paymentStatus == 'Paid';
 
-      await FirebaseFirestore.instance
-          .collection('orders')
-          .doc(orderId)
-          .update({
-        'orderStatus': 'Cancelled',
-        'paymentStatus': isPaid ? 'Refund Pending' : 'Cancelled',
-        'settlementStatus': isPaid ? 'Held' : 'Not Applicable',
-        'deliveryStatus': 'Cancelled',
-        'disputeStatus': 'None',
-        'cancellationReason': reason,
-        'cancelledBy': 'Buyer',
-        'cancelledAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      await KisanApiService.instance.cancelOrRejectOrder(
+        orderId,
+        actorRole: 'buyer',
+        reason: reason,
+      );
 
       if (!context.mounted) return;
 
@@ -1985,15 +1976,17 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   String _orderTitle(List<Map<String, dynamic>> items) {
-    if (items.isEmpty) return 'FarmDirect Order';
+    if (items.isEmpty) return 'KisanAI Order';
     if (items.length == 1) {
-      return items.first['name']?.toString() ?? 'FarmDirect Order';
+      return items.first['name']?.toString() ?? 'KisanAI Order';
     }
     return '${items.first['name'] ?? 'Product'} + ${items.length - 1} more';
   }
 
   DateTime _timestampValue(dynamic value) {
     if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value) ?? DateTime.fromMillisecondsSinceEpoch(0);
     return DateTime.fromMillisecondsSinceEpoch(0);
   }
 
@@ -2112,16 +2105,10 @@ class OrderDetailsScreen extends StatelessWidget {
       // LIVE FIRESTORE LISTENER
       // ========================================================
 
-      body: StreamBuilder<
-          DocumentSnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance
-            .collection('orders')
-            .doc(orderId)
-            .snapshots(),
-
+      body: StreamBuilder<Map<String, dynamic>?>(
+        stream: KisanApiService.instance.streamSingleOrder(orderId),
         builder: (context, snapshot) {
-          if (snapshot.connectionState ==
-              ConnectionState.waiting) {
+          if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
             return const Center(
               child: CircularProgressIndicator(
                 color: orange,
@@ -2184,8 +2171,7 @@ class OrderDetailsScreen extends StatelessWidget {
             );
           }
 
-          if (!snapshot.hasData ||
-              !snapshot.data!.exists) {
+          if (!snapshot.hasData || snapshot.data == null) {
             return const Center(
               child: Text(
                 'Order no longer exists.',
@@ -2196,11 +2182,7 @@ class OrderDetailsScreen extends StatelessWidget {
             );
           }
 
-          // IMPORTANT:
-          // Always use the latest Firestore data.
-          final liveOrder =
-              snapshot.data!.data() ??
-                  order;
+          final liveOrder = snapshot.data ?? order;
 
           return _buildOrderDetails(
             context,
@@ -4039,41 +4021,11 @@ class OrderDetailsScreen extends StatelessWidget {
           paymentMethod == 'Card' ||
           paymentStatus == 'Paid';
 
-      await FirebaseFirestore.instance
-          .collection('orders')
-          .doc(orderId)
-          .update({
-        'orderStatus':
-            'Cancelled',
-
-        'paymentStatus':
-            isPaid
-                ? 'Refund Pending'
-                : 'Cancelled',
-
-        'settlementStatus':
-            isPaid
-                ? 'Held'
-                : 'Not Applicable',
-
-        'deliveryStatus':
-            'Cancelled',
-
-        'disputeStatus':
-            'None',
-
-        'cancellationReason':
-            reason,
-
-        'cancelledBy':
-            'Buyer',
-
-        'cancelledAt':
-            FieldValue.serverTimestamp(),
-
-        'updatedAt':
-            FieldValue.serverTimestamp(),
-      });
+      await KisanApiService.instance.cancelOrRejectOrder(
+        orderId,
+        actorRole: 'buyer',
+        reason: reason,
+      );
 
       if (!context.mounted) {
         return;

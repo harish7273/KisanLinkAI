@@ -1,10 +1,10 @@
 import 'dart:io';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../services/disease_detection_service.dart';
+import '../services/kisan_api_service.dart';
 import '../services/language_service.dart';
 
 class CropDiseaseScreen extends StatefulWidget {
@@ -26,7 +26,6 @@ class _CropDiseaseScreenState extends State<CropDiseaseScreen>
   static const Color red = Color(0xFFEF4444);
 
   final ImagePicker _picker = ImagePicker();
-  final FirebaseAuth _auth = FirebaseAuth.instance;
 
   String _selectedCrop = 'Tomato';
   String? _selectedImagePath;
@@ -91,11 +90,11 @@ class _CropDiseaseScreenState extends State<CropDiseaseScreen>
 
   Future<void> _runDiagnosis(String imgPath) async {
     setState(() => _isAnalyzing = true);
-    final user = _auth.currentUser;
+    final uid = KisanApiService.instance.currentUserId;
     final res = await DiseaseDetectionService.diagnoseLeaf(
       crop: _selectedCrop,
       imagePath: imgPath,
-      userId: user?.uid,
+      userId: uid.isEmpty ? null : uid,
     );
     if (!mounted) return;
     setState(() {
@@ -613,7 +612,7 @@ class _CropDiseaseScreenState extends State<CropDiseaseScreen>
   }
 
   void _showHistoryModal() {
-    final user = _auth.currentUser;
+    final uid = KisanApiService.instance.currentUserId;
     showModalBottomSheet(
       context: context,
       backgroundColor: cardColor,
@@ -621,7 +620,7 @@ class _CropDiseaseScreenState extends State<CropDiseaseScreen>
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (context) {
-        if (user == null) {
+        if (uid.isEmpty) {
           return Padding(
             padding: const EdgeInsets.all(24),
             child: Text(

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 
 import 'add_product_screen.dart';
 
 import '../models/product_model.dart';
+import '../services/kisan_api_service.dart';
 import '../services/product_service.dart';
-import '../services/data_seed_service.dart';
 import '../services/language_service.dart';
 import '../widgets/product_card.dart';
+import 'verification_status_screen.dart';
 
 class SellScreen extends StatefulWidget {
   const SellScreen({super.key});
@@ -42,23 +42,12 @@ class _SellScreenState
   }
 
   Future<void> _checkSeed() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      await DataSeedService.ensureFarmerDataSeeded(
-        farmerUid: user.uid,
-        farmerName: user.displayName ?? 'Farmer',
-        phone: user.phoneNumber,
-      );
-    }
+    await KisanApiService.instance.refreshCurrentUser();
   }
 
   @override
   Widget build(BuildContext context) {
-    final user =
-        FirebaseAuth.instance.currentUser;
-
-    final currentUserId =
-        user?.uid ?? '';
+    final currentUserId = KisanApiService.instance.currentUserId;
 
     return Scaffold(
       backgroundColor:
@@ -521,6 +510,9 @@ class _SellScreenState
 
                           ElevatedButton.icon(
                             onPressed: () {
+                              if (!VerificationStatusScreen.guardVerifiedAction(context)) {
+                                return;
+                              }
                               Navigator.push(
                                 context,
 
@@ -1076,14 +1068,8 @@ class _SellScreenState
 
           ElevatedButton.icon(
             onPressed: () async {
-              final user = FirebaseAuth.instance.currentUser;
-              if (user != null) {
-                await DataSeedService.ensureFarmerDataSeeded(
-                  farmerUid: user.uid,
-                  farmerName: user.displayName ?? 'Farmer',
-                  phone: user.phoneNumber,
-                );
-              }
+              await KisanApiService.instance.refreshCurrentUser();
+              if (mounted) setState(() {});
             },
             icon: const Icon(
               Icons.refresh_rounded,

@@ -6,7 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../models/delivery_partner_model.dart';
 import '../../models/order_model.dart';
 import '../../services/delivery_service.dart';
-import '../../services/firestore_service.dart';
+import '../../services/kisan_api_service.dart';
 import 'delivery_success_screen.dart';
 
 class DeliveryConfirmScreen extends StatefulWidget {
@@ -67,18 +67,14 @@ class _DeliveryConfirmScreenState extends State<DeliveryConfirmScreen> {
   }
 
   Future<void> _completeDelivery() async {
-    if (widget.partner == null) return;
+    final partnerId = widget.partner?.uid ?? KisanApiService.instance.currentUserId;
+    if (partnerId.isEmpty) return;
 
-    final expectedOtp = widget.order.deliveryOtp ?? widget.order.pickupOtp ?? '';
     final enteredOtp = _otpController.text.trim();
 
-    // 1. Validate OTP
+    // 1. Validate 4-digit OTP length (server enforces exact match)
     if (enteredOtp.isEmpty || enteredOtp.length != 4) {
       setState(() => _errorMessage = 'Please enter the 4-digit handover OTP from the buyer');
-      return;
-    }
-    if (expectedOtp.isNotEmpty && enteredOtp != expectedOtp) {
-      setState(() => _errorMessage = 'Incorrect OTP entered. Please ask buyer for the OTP.');
       return;
     }
 
@@ -106,39 +102,39 @@ class _DeliveryConfirmScreenState extends State<DeliveryConfirmScreen> {
     });
 
     try {
-      // Record complete Proof of Delivery in Firestore
-      await FirestoreService().recordProofOfDelivery(
-        orderId: widget.order.orderId,
-        deliveryPartnerId: widget.partner!.uid,
-        deliveryPartnerName: widget.partner!.name,
-        deliveryOtp: enteredOtp,
-        photoUrl: _capturedPhotoPath,
-        signatureBase64: 'signed_${_signaturePoints.length}_points',
-      );
-
       await DeliveryService.instance.completeDelivery(
         orderId: widget.order.orderId,
-        partnerId: widget.partner!.uid,
+        partnerId: partnerId,
+        otp: enteredOtp,
       );
 
-      setState(() => loading = false);
-
-      if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(
-          builder: (_) => DeliverySuccessScreen(
-            order: widget.order,
-            partner: widget.partner,
+      if (mounted) {
+        setState(() => loading = false);
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(
+            builder: (_) => DeliverySuccessScreen(
+              order: widget.order,
+              partner: widget.partner,
+            ),
           ),
-        ),
-        (route) => false,
-      );
+          (route) => false,
+        );
+      }
+    } on KisanApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          loading = false;
+          _errorMessage = e.message;
+        });
+      }
     } catch (e) {
-      setState(() {
-        loading = false;
-        _errorMessage = 'Failed to record delivery: $e';
-      });
+      if (mounted) {
+        setState(() {
+          loading = false;
+          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
     }
   }
 

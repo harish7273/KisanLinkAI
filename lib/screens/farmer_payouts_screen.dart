@@ -1,9 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../services/firestore_service.dart';
+import '../services/kisan_api_service.dart';
 import '../services/language_service.dart';
 
 class FarmerPayoutsScreen extends StatefulWidget {
@@ -21,15 +19,82 @@ class _FarmerPayoutsScreenState extends State<FarmerPayoutsScreen> {
   static const Color card = Color(0xFF131A14);
   static const Color border = Color(0xFF243426);
 
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-
   bool _isProcessingWithdrawal = false;
+  bool _loadingWallet = true;
+  double _walletBalance = 0.0;
+  double _inTransitAmount = 0.0;
+  double _lifetimeEarnings = 0.0;
+  List<Map<String, dynamic>> _settlementOrders = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPayoutData();
+  }
+
+  Future<void> _loadPayoutData() async {
+    final uid = KisanApiService.instance.currentUserId;
+    if (uid.isEmpty) {
+      if (mounted) setState(() => _loadingWallet = false);
+      return;
+    }
+    try {
+      final wallet = await KisanApiService.instance.getWallet(uid);
+      final orders = await KisanApiService.instance.listOrders(farmerId: uid);
+
+      double inTransit = 0.0;
+      double settledTotal = 0.0;
+      final List<Map<String, dynamic>> settlements = [];
+
+      for (final o in orders) {
+        final st = (o['status'] ?? o['orderStatus'] ?? '').toString().toUpperCase();
+        final tot = (o['total_amount'] ?? o['totalAmount'] as num?)?.toDouble() ?? 0.0;
+        final fee = (o['delivery_fee'] ?? o['deliveryFee'] as num?)?.toDouble() ?? 0.0;
+        final net = (tot - fee) > 0 ? (tot - fee) : tot;
+
+        if (st == 'DELIVERED' || st == 'SETTLED') {
+          settledTotal += net;
+          settlements.add({
+            'orderId': o['id'] ?? o['order_number'] ?? '',
+            'buyerName': o['buyer_name'] ?? 'Verified Direct Buyer',
+            'cropName': o['crop_name'] ?? 'Produce',
+            'quantity': o['quantity'] ?? 0,
+            'totalAmount': tot,
+            'netEarnings': net,
+            'orderStatus': st,
+          });
+        } else if (st != 'CANCELLED' && st != 'DISPUTED') {
+          inTransit += net;
+          settlements.add({
+            'orderId': o['id'] ?? o['order_number'] ?? '',
+            'buyerName': o['buyer_name'] ?? 'Verified Direct Buyer',
+            'cropName': o['crop_name'] ?? 'Produce',
+            'quantity': o['quantity'] ?? 0,
+            'totalAmount': tot,
+            'netEarnings': net,
+            'orderStatus': st,
+          });
+        }
+      }
+
+      final wBal = (wallet['balance'] as num?)?.toDouble() ?? settledTotal;
+      if (mounted) {
+        setState(() {
+          _walletBalance = wBal;
+          _inTransitAmount = inTransit;
+          _lifetimeEarnings = (wallet['total_earned'] as num?)?.toDouble() ?? settledTotal;
+          _settlementOrders = settlements;
+          _loadingWallet = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingWallet = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final user = _auth.currentUser;
-    final farmerUid = user?.uid ?? 'farmer_demo';
+    final farmerUid = KisanApiService.instance.currentUserId;
 
     return ValueListenableBuilder<String>(
       valueListenable: LanguageService.currentLocaleNotifier,
@@ -51,67 +116,18 @@ class _FarmerPayoutsScreenState extends State<FarmerPayoutsScreen> {
             actions: [
               IconButton(
                 icon: const Icon(Icons.refresh_rounded, color: greenAccent),
-                onPressed: () => setState(() {}),
+                onPressed: _loadPayoutData,
                 tooltip: 'Refresh Balance',
               ),
             ],
           ),
-          body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: _firestore.collection('orders').snapshots(),
-            builder: (context, snapshot) {
-              double availableBalance = 0;
-              double inTransitAmount = 0;
-              double lifetimeEarnings = 0;
-              final List<Map<String, dynamic>> settlementOrders = [];
-
-              if (snapshot.hasData) {
-                for (final doc in snapshot.data!.docs) {
-                  final data = doc.data();
-                  final fid = (data['farmerId'] ?? '').toString();
-                  final items = data['items'] as List<dynamic>? ?? [];
-                  bool belongs = fid == farmerUid;
-                  if (!belongs) {
-                    for (final it in items) {
-                      if (it is Map && it['farmerId'] == farmerUid) {
-                        belongs = true;
-                        break;
-                      }
-                    }
-                  }
-
-                  if (!belongs) continue;
-
-                  final status = (data['orderStatus'] ?? '').toString().toLowerCase();
-                  final totalAmount = (data['totalAmount'] as num?)?.toDouble() ?? 0.0;
-                  final deliveryFee = (data['deliveryFee'] as num?)?.toDouble() ?? 0.0;
-                  final netFarmerEarnings = (totalAmount - deliveryFee) > 0 ? (totalAmount - deliveryFee) : totalAmount;
-
-                  if (status == 'delivered' || status == 'completed') {
-                    availableBalance += netFarmerEarnings;
-                    lifetimeEarnings += netFarmerEarnings;
-                    settlementOrders.add({...data, 'docId': doc.id, 'netEarnings': netFarmerEarnings});
-                  } else if (status == 'out for delivery' || status == 'picked up' || status == 'in progress' || status == 'accepted') {
-                    inTransitAmount += netFarmerEarnings;
-                    settlementOrders.add({...data, 'docId': doc.id, 'netEarnings': netFarmerEarnings});
-                  }
-                }
-              }
-
-              // Also check dedicated wallets collection
-              return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                stream: _firestore.collection('wallets').doc(farmerUid).snapshots(),
-                builder: (context, walletSnap) {
-                  double walletCredit = 0;
-                  double pendingWithdrawal = 0;
-                  if (walletSnap.hasData && walletSnap.data!.exists) {
-                    final wData = walletSnap.data!.data() ?? {};
-                    walletCredit = (wData['balance'] as num?)?.toDouble() ?? 0.0;
-                    pendingWithdrawal = (wData['pendingWithdrawal'] as num?)?.toDouble() ?? 0.0;
-                  }
-                  final finalBalance = (availableBalance + walletCredit) - pendingWithdrawal;
-                  final displayBalance = finalBalance > 0 ? finalBalance : 0.0;
-
-                  return SingleChildScrollView(
+          body: _loadingWallet
+              ? const Center(child: CircularProgressIndicator(color: greenAccent))
+              : RefreshIndicator(
+                  color: greenAccent,
+                  onRefresh: _loadPayoutData,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -122,12 +138,12 @@ class _FarmerPayoutsScreenState extends State<FarmerPayoutsScreen> {
                         const SizedBox(height: 16),
 
                         // Main Balance Card
-                        _buildBalanceCard(displayBalance, inTransitAmount, lifetimeEarnings),
+                        _buildBalanceCard(_walletBalance, _inTransitAmount, _lifetimeEarnings),
 
                         const SizedBox(height: 18),
 
                         // Quick Action Buttons (Withdraw, Direct Pay QR)
-                        _buildActionRow(displayBalance, farmerUid),
+                        _buildActionRow(_walletBalance, farmerUid),
 
                         const SizedBox(height: 24),
 
@@ -147,7 +163,7 @@ class _FarmerPayoutsScreenState extends State<FarmerPayoutsScreen> {
                                 border: Border.all(color: green.withValues(alpha: 0.3)),
                               ),
                               child: Text(
-                                '${settlementOrders.length} Records',
+                                '${_settlementOrders.length} Records',
                                 style: const TextStyle(color: greenAccent, fontSize: 11, fontWeight: FontWeight.w600),
                               ),
                             ),
@@ -156,26 +172,23 @@ class _FarmerPayoutsScreenState extends State<FarmerPayoutsScreen> {
 
                         const SizedBox(height: 12),
 
-                        if (settlementOrders.isEmpty)
+                        if (_settlementOrders.isEmpty)
                           _buildEmptyState()
                         else
                           ListView.separated(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
-                            itemCount: settlementOrders.length,
+                            itemCount: _settlementOrders.length,
                             separatorBuilder: (_, __) => const SizedBox(height: 10),
                             itemBuilder: (context, index) {
-                              final order = settlementOrders[index];
+                              final order = _settlementOrders[index];
                               return _buildSettlementCard(order);
                             },
                           ),
                       ],
                     ),
-                  );
-                },
-              );
-            },
-          ),
+                  ),
+                ),
         );
       },
     );
@@ -688,38 +701,46 @@ class _FarmerPayoutsScreenState extends State<FarmerPayoutsScreen> {
                             Navigator.pop(sheetContext);
 
                             try {
-                              await FirestoreService().createPayoutRequest(
-                                userId: farmerUid,
-                                userName: _auth.currentUser?.displayName ?? 'Farmer',
-                                userRole: 'Farmer',
+                              await KisanApiService.instance.requestWithdrawal(
                                 amount: amt,
-                                payoutMethod: payoutMethodIndex == 0 ? 'UPI' : 'BANK',
+                                method: payoutMethodIndex == 0 ? 'UPI' : 'BANK',
                                 upiId: payoutMethodIndex == 0 ? upiController.text.trim() : null,
                                 bankAccount: payoutMethodIndex == 1 ? bankAccController.text.trim() : null,
                                 bankIfsc: payoutMethodIndex == 1 ? ifscController.text.trim() : null,
                               );
-                            } catch (_) {}
-
-                            setState(() => _isProcessingWithdrawal = false);
-
-                            if (!mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                backgroundColor: const Color(0xFF142416),
-                                content: Row(
-                                  children: [
-                                    const Icon(Icons.check_circle_rounded, color: greenAccent, size: 20),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        'Withdrawal request for ₹${amt.toStringAsFixed(0)} submitted successfully! Settling directly to your account.',
-                                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                              await _loadPayoutData();
+                              if (!mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: const Color(0xFF142416),
+                                  content: Row(
+                                    children: [
+                                      const Icon(Icons.check_circle_rounded, color: greenAccent, size: 20),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          'Withdrawal request for ₹${amt.toStringAsFixed(0)} submitted to Finance Desk!',
+                                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            );
+                              );
+                            } catch (e) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    backgroundColor: Colors.redAccent,
+                                    content: Text('Withdrawal failed: $e'),
+                                  ),
+                                );
+                              }
+                            }
+
+                            if (mounted) {
+                              setState(() => _isProcessingWithdrawal = false);
+                            }
                           },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: green,

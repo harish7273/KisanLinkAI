@@ -1,8 +1,8 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart';
 
+import '../services/cart_service.dart';
+import '../services/kisan_api_service.dart';
 import '../services/location_service.dart';
 import 'payment_screen.dart';
 
@@ -19,12 +19,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   static const Color background = Color(0xFF080A08);
   static const Color card = Color(0xFF151515);
   static const Color cardLight = Color(0xFF1D1D1D);
-
-  final FirebaseFirestore _firestore =
-      FirebaseFirestore.instance;
-
-  final FirebaseAuth _auth =
-      FirebaseAuth.instance;
 
   String _buyerName = 'Buyer';
   String _phone = '';
@@ -51,110 +45,25 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   // ============================================================
 
   Future<void> _loadBuyerProfile() async {
-    final user = _auth.currentUser;
-
+    final user = KisanApiService.instance.currentUser;
     if (user == null) return;
 
-    try {
-      String name =
-          user.displayName?.trim() ?? '';
+    final profile = user['profile'] is Map
+        ? Map<String, dynamic>.from(user['profile'] as Map)
+        : <String, dynamic>{};
 
-      String phone =
-          user.phoneNumber?.trim() ?? '';
-
-      String email =
-          user.email?.trim() ?? '';
-
-      String avatar =
-          user.photoURL?.trim() ?? '';
-
-      String store = '';
-
-      final doc = await _firestore
-          .collection('users')
-          .doc(user.uid)
-          .get();
-
-      if (doc.exists) {
-        final data = doc.data() ?? {};
-
-        if (name.isEmpty) {
-          name = _firstValue(
-            data,
-            [
-              'name',
-              'fullName',
-              'displayName',
-              'buyerName',
-            ],
-          );
-        }
-
-        if (phone.isEmpty) {
-          phone = _firstValue(
-            data,
-            [
-              'phone',
-              'phoneNumber',
-              'mobile',
-              'mobileNumber',
-            ],
-          );
-        }
-
-        if (email.isEmpty) {
-          email = _firstValue(
-            data,
-            [
-              'email',
-              'mail',
-            ],
-          );
-        }
-
-        store = _firstValue(
-          data,
-          [
-            'storeName',
-            'shopName',
-            'businessName',
-            'store',
-          ],
-        );
-
-        if (avatar.isEmpty) {
-          avatar = _firstValue(
-            data,
-            [
-              'avatarUrl',
-              'avatar',
-              'photoUrl',
-              'profileImage',
-              'profileImageUrl',
-              'imageUrl',
-            ],
-          );
-        }
+    if (!mounted) return;
+    setState(() {
+      _buyerName = user['name']?.toString() ?? 'Buyer';
+      _phone = user['phone']?.toString() ?? '';
+      _email = user['email']?.toString() ?? '';
+      _storeName = profile['business_name']?.toString() ?? user['name']?.toString() ?? '';
+      final addr = (user['address'] ?? profile['address'] ?? '').toString();
+      if (addr.isNotEmpty) {
+        _deliveryAddress = addr;
+        _loadingLocation = false;
       }
-
-      if (name.isEmpty) {
-        name = 'Buyer';
-      }
-
-      if (!mounted) return;
-
-      setState(() {
-        _buyerName = name;
-        _phone = phone;
-        _email = email;
-        _storeName = store;
-        _avatarUrl = avatar;
-      });
-    } catch (e) {
-      debugPrint(
-        'PROFILE ERROR: $e',
-      );
-    }
+    });
   }
 
   String _firstValue(
@@ -264,25 +173,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   // ============================================================
-  // CART STREAM
-  // ============================================================
-
-  Stream<QuerySnapshot<
-      Map<String, dynamic>>> _cartStream() {
-    final user = _auth.currentUser;
-
-    if (user == null) {
-      return const Stream.empty();
-    }
-
-    return _firestore
-        .collection('carts')
-        .doc(user.uid)
-        .collection('items')
-        .snapshots();
-  }
-
-  // ============================================================
   // BUILD
   // ============================================================
 
@@ -296,39 +186,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             _header(),
 
             Expanded(
-              child: StreamBuilder<
-                  QuerySnapshot<
-                      Map<String, dynamic>>>(
-                stream: _cartStream(),
-                builder: (
-                  context,
-                  snapshot,
-                ) {
-                  if (snapshot.connectionState ==
-                      ConnectionState.waiting) {
-                    return const Center(
-                      child:
-                          CircularProgressIndicator(
-                        color: orange,
-                      ),
-                    );
-                  }
-
-                  if (snapshot.hasError) {
-                    return Center(
-                      child: Text(
-                        'Unable to load checkout',
-                        style:
-                            const TextStyle(
-                          color: Colors.white,
-                        ),
-                      ),
-                    );
-                  }
-
-                  final docs =
-                      snapshot.data?.docs ??
-                          [];
+              child: ValueListenableBuilder<int>(
+                valueListenable: CartService.instance.versionNotifier,
+                builder: (context, _, __) {
+                  final docs = CartService.instance.asCartItemMaps();
 
                   if (docs.isEmpty) {
                     return _emptyCart();
@@ -408,15 +269,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   // ============================================================
 
   Widget _checkoutBody(
-    List<QueryDocumentSnapshot<
-            Map<String, dynamic>>>
-        docs,
+    List<Map<String, dynamic>> docs,
   ) {
     double subtotal = 0;
     double totalQuantity = 0;
 
-    for (final doc in docs) {
-      final data = doc.data();
+    for (final data in docs) {
 
       final quantity =
           _double(data['quantity']);
@@ -801,9 +659,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   // ============================================================
 
   Widget _orderItemsCard(
-    List<QueryDocumentSnapshot<
-            Map<String, dynamic>>>
-        docs,
+    List<Map<String, dynamic>> docs,
   ) {
     return _card(
       title: '4. Order Items',
@@ -831,11 +687,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Widget _orderItem(
-    QueryDocumentSnapshot<
-            Map<String, dynamic>>
-        doc,
+    Map<String, dynamic> data,
   ) {
-    final data = doc.data();
 
     final name =
         data['name']?.toString() ??

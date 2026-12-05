@@ -1,53 +1,39 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'kisan_api_service.dart';
 
 class AuthService {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final KisanApiService _api = KisanApiService.instance;
 
-  // Send OTP
   Future<void> sendOTP({
     required String phoneNumber,
     required Function(String verificationId) codeSent,
     required Function(FirebaseAuthException e) onError,
+    String role = 'farmer',
   }) async {
-    await _auth.verifyPhoneNumber(
-      phoneNumber: "+91$phoneNumber",
-
-      verificationCompleted: (PhoneAuthCredential credential) async {
-        await _auth.signInWithCredential(credential);
-      },
-
-      verificationFailed: (FirebaseAuthException e) {
-        onError(e);
-      },
-
-      codeSent: (String verificationId, int? resendToken) {
-        codeSent(verificationId);
-      },
-
-      codeAutoRetrievalTimeout: (String verificationId) {},
-    );
+    try {
+      await _api.sendOtp(phone: phoneNumber, role: role);
+      codeSent('kisan-backend-otp');
+    } catch (e) {
+      onError(FirebaseAuthException(code: 'otp-send-failed', message: e.toString()));
+    }
   }
 
-  // Verify OTP
-  Future<User?> verifyOTP({
-    required String verificationId,
+  Future<Map<String, dynamic>> verifyBackendOTP({
+    required String phone,
     required String otp,
+    required String role,
+    String? name,
   }) async {
-    final credential = PhoneAuthProvider.credential(
-      verificationId: verificationId,
-      smsCode: otp,
-    );
-
-    final result = await _auth.signInWithCredential(credential);
-
-    return result.user;
+    return await _api.verifyOtp(phone: phone, otp: otp, role: role, name: name);
   }
 
-  // Logout
   Future<void> logout() async {
-    await _auth.signOut();
+    await _api.logout();
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (_) {}
   }
 
-  // Current User
-  User? get currentUser => _auth.currentUser;
+  bool get isLoggedIn => _api.isLoggedIn;
+  String get currentUserId => _api.currentUserId;
 }

@@ -1,11 +1,9 @@
-import 'dart:math';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:latlong2/latlong.dart';
 
+import '../services/kisan_api_service.dart';
 import '../services/location_directory_service.dart';
 
 class CreateDemandSheet extends StatefulWidget {
@@ -79,20 +77,17 @@ class _CreateDemandSheetState extends State<CreateDemandSheet> {
   }
 
   void _loadBuyerAddress() {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = KisanApiService.instance.currentUser;
     if (user != null) {
-      FirebaseFirestore.instance.collection('users').doc(user.uid).get().then((doc) {
-        if (doc.exists && mounted) {
-          final data = doc.data() ?? {};
-          final village = data['village'] ?? '';
-          final dist = data['district'] ?? '';
-          final state = data['state'] ?? '';
-          final combined = [village, dist, state].where((s) => s.toString().isNotEmpty).join(', ');
-          if (combined.isNotEmpty && _addressController.text.isEmpty) {
-            setState(() => _addressController.text = combined);
-          }
-        }
-      });
+      final profile = user['profile'] is Map
+          ? Map<String, dynamic>.from(user['profile'] as Map)
+          : <String, dynamic>{};
+      final addr = (user['address'] ?? profile['address'] ?? '').toString();
+      final dist = (user['district'] ?? profile['district'] ?? '').toString();
+      final combined = [addr, dist].where((s) => s.isNotEmpty).join(', ');
+      if (combined.isNotEmpty && _addressController.text.isEmpty && mounted) {
+        setState(() => _addressController.text = combined);
+      }
     }
   }
 
@@ -133,76 +128,31 @@ class _CreateDemandSheetState extends State<CreateDemandSheet> {
 
     setState(() => _isPosting = true);
 
-    final user = FirebaseAuth.instance.currentUser;
-    final buyerId = user?.uid ?? 'buyer_demo_user';
-    final buyerName = user?.displayName ?? 'Verified Direct Buyer';
-    final buyerPhone = user?.phoneNumber ?? '';
-
     final double qty = double.tryParse(_qtyController.text) ?? 0.0;
     final double price = double.tryParse(_priceController.text) ?? 0.0;
 
-    final destCoords = _destinationHubs[_selectedDestination] ?? LocationDirectoryService.ukkadam;
-    final String deliveryAddress = _addressController.text.trim();
-
-    final orderId = 'ORD-DEM-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-    final String deliveryOtp = (1000 + Random().nextInt(9000)).toString();
+    final locMap = {
+      'Ukkadam (Coimbatore)': 'loc_cbe_central',
+      'Gandhipuram (Coimbatore)': 'loc_cbe_central',
+      'RS Puram (Coimbatore)': 'loc_cbe_central',
+      'Tiruppur City Market': 'loc_udumalpet',
+      'Erode Agricultural Depot': 'loc_erode',
+      'Madurai Mattuthavani Market': 'loc_madurai',
+      'Salem APMC Market': 'loc_salem',
+    };
+    final destLocId = locMap[_selectedDestination] ?? 'loc_cbe_central';
 
     try {
-      // 1. Post to shared orders collection
-      await FirebaseFirestore.instance.collection('orders').doc(orderId).set({
-        'orderId': orderId,
-        'buyerId': buyerId,
-        'buyerName': buyerName,
-        'buyerPhone': buyerPhone,
-        'farmerId': '',
-        'farmerName': 'Awaiting Farmer Acceptance',
-        'farmerPhone': '',
-        'farmerLocation': 'Regional Farming Hubs',
-        'pickupAddress': 'Direct Farm Gate, Regional Tamil Nadu',
-        'pickupLatitude': 10.5855,
-        'pickupLongitude': 77.2492,
-        'deliveryAddress': deliveryAddress.isNotEmpty ? deliveryAddress : _selectedDestination,
-        'dropLatitude': destCoords.latitude,
-        'dropLongitude': destCoords.longitude,
-        'distanceKm': 68.0,
-        'orderStatus': 'Demand Posted',
-        'deliveryStatus': _isBranchA ? 'Buyer Self Pickup' : 'Pending Farmer Acceptance',
-        'paymentStatus': 'Escrow Reserved',
-        'paymentMethod': 'KisanAI Direct Escrow',
-        'isDirectPickup': _isBranchA,
-        'coldChainRequired': _coldChainRequired,
-        'deliveryOtp': deliveryOtp,
-        'pickupOtp': (1000 + Random().nextInt(9000)).toString(),
-        'totalAmount': _totalBudget,
-        'deliveryFee': _deliveryFee,
-        'subtotal': _totalProduceAmount,
-        'isDemandBroadcast': true,
-        'mandiBenchmark': _currentMandiPrice,
-        'notes': 'Buyer posted demand for $qty kg of $_selectedCrop at ₹$price/kg.',
-        'items': [
-          {
-            'productId': 'demand_${DateTime.now().millisecondsSinceEpoch}',
-            'name': _selectedCrop,
-            'quantity': qty,
-            'price': price,
-            'unit': 'kg',
-            'itemTotal': qty * price,
-          }
-        ],
-        'createdAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      final res = await KisanApiService.instance.createDemand(
+        cropId: _selectedCrop,
+        quantity: qty,
+        targetPrice: price,
+        destinationLocationId: destLocId,
+        deliveryMode: _isBranchA ? 'buyer_self_pickup' : 'delivery_partner',
+        coldChainRequired: _coldChainRequired,
+      );
 
-      // 2. Broadcast notification
-      await FirebaseFirestore.instance.collection('notifications').add({
-        'recipientId': 'all_farmers',
-        'title': '📢 New Buyer Demand: ${qty.toStringAsFixed(0)} kg $_selectedCrop',
-        'message': 'Buyer posted ₹${price.toStringAsFixed(0)}/kg at $_selectedDestination. Tap to evaluate & accept!',
-        'type': 'buyer_demand',
-        'orderId': orderId,
-        'isRead': false,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+      final orderId = (res['order_id'] ?? res['id'] ?? 'ORD-DEMAND').toString();
 
       if (!mounted) return;
       Navigator.pop(context);
@@ -224,6 +174,15 @@ class _CreateDemandSheetState extends State<CreateDemandSheet> {
               ),
             ],
           ),
+        ),
+      );
+    } on KisanApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isPosting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.redAccent.shade700,
+          content: Text(e.message),
         ),
       );
     } catch (e) {

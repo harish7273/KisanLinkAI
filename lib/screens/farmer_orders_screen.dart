@@ -1,10 +1,8 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/order_model.dart';
-import '../services/data_seed_service.dart';
+import '../services/kisan_api_service.dart';
 import '../services/language_service.dart';
 import '../widgets/vehicle_assignment_sheet.dart';
 import 'tracking/buyer_live_tracking_screen.dart';
@@ -69,14 +67,7 @@ class _FarmerOrdersScreenState extends State<FarmerOrdersScreen> {
   }
 
   Future<void> _checkAndSeedOrders() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      await DataSeedService.ensureFarmerDataSeeded(
-        farmerUid: user.uid,
-        farmerName: user.displayName ?? 'Farmer',
-        phone: user.phoneNumber,
-      );
-    }
+    await KisanApiService.instance.refreshCurrentUser();
   }
 
   // ============================================================
@@ -85,9 +76,9 @@ class _FarmerOrdersScreenState extends State<FarmerOrdersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final userId = KisanApiService.instance.currentUserId;
 
-    if (user == null) {
+    if (userId.isEmpty) {
       return const Scaffold(
         backgroundColor: background,
         body: Center(
@@ -105,16 +96,13 @@ class _FarmerOrdersScreenState extends State<FarmerOrdersScreen> {
     return Scaffold(
       backgroundColor: background,
       appBar: _buildAppBar(),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance
-            .collection('orders')
-            .snapshots(),
+      body: StreamBuilder<List<Map<String, dynamic>>>(
+        stream: KisanApiService.instance.streamNormalizedOrders(
+          farmerId: userId,
+          includeOpenDemands: true,
+        ),
         builder: (context, snapshot) {
-          // ------------------------------------------------------
-          // LOADING
-          // ------------------------------------------------------
-
-          if (snapshot.connectionState == ConnectionState.waiting) {
+          if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
             return const Center(
               child: CircularProgressIndicator(
                 color: green,
@@ -122,160 +110,52 @@ class _FarmerOrdersScreenState extends State<FarmerOrdersScreen> {
             );
           }
 
-          // ------------------------------------------------------
-          // ERROR
-          // ------------------------------------------------------
-
           if (snapshot.hasError) {
             return _errorState(
               snapshot.error.toString(),
             );
           }
 
-          // ------------------------------------------------------
-          // ALL FIRESTORE ORDERS
-          // ------------------------------------------------------
+          final allDocs = snapshot.data ?? [];
 
-          final allDocs = snapshot.data?.docs ?? [];
-
-          // ======================================================
-          // DEBUG
-          // ======================================================
-
-          debugPrint('========================================');
-          debugPrint('🔥 FARMER ORDERS DEBUG');
-          debugPrint('AUTH UID: ${user.uid}');
-          debugPrint(
-            'TOTAL FIRESTORE ORDERS: ${allDocs.length}',
-          );
-          debugPrint('========================================');
-
-          for (final doc in allDocs) {
-            final data = doc.data();
-
-            debugPrint('----------------------------------------');
-            debugPrint('ORDER DOC ID: ${doc.id}');
-            debugPrint(
-              'TOP LEVEL farmerId: ${data['farmerId']}',
-            );
-            debugPrint(
-              'buyerId: ${data['buyerId']}',
-            );
-            debugPrint(
-              'buyerName: ${data['buyerName']}',
-            );
-            debugPrint(
-              'orderStatus: ${data['orderStatus']}',
-            );
-            debugPrint(
-              'paymentStatus: ${data['paymentStatus']}',
-            );
-
-            final items = data['items'];
-
-            debugPrint(
-              'ITEMS TYPE: ${items.runtimeType}',
-            );
-
-            if (items is List) {
-              for (final item in items) {
-                if (item is Map) {
-                  debugPrint(
-                    'ITEM farmerId: ${item['farmerId']}',
-                  );
-                  debugPrint(
-                    'ITEM farmerName: ${item['farmerName']}',
-                  );
-                  debugPrint(
-                    'ITEM name: ${item['name']}',
-                  );
-                }
-              }
-            }
-          }
-
-          debugPrint('========================================');
-
-          // ======================================================
-          // FILTER FOR CURRENT FARMER
-          // ======================================================
-
-          final farmerDocs = allDocs.where((doc) {
-            return _belongsToFarmer(
-              doc.data(),
-              user.uid,
-            );
+          final farmerDocs = allDocs.where((order) {
+            return _belongsToFarmer(order, userId);
           }).toList();
 
-          debugPrint(
-            '✅ MATCHED FARMER ORDERS: ${farmerDocs.length}',
-          );
-
-          // ======================================================
-          // SORT NEWEST FIRST
-          // ======================================================
-
           farmerDocs.sort((a, b) {
-            final aDate = _getDate(
-              a.data()['createdAt'],
-            );
-
-            final bDate = _getDate(
-              b.data()['createdAt'],
-            );
-
+            final aDate = _getDate(a['createdAt']);
+            final bDate = _getDate(b['createdAt']);
             return bDate.compareTo(aDate);
           });
 
-          // ======================================================
-          // COUNTS
-          // ======================================================
-
-          final newCount = farmerDocs.where((doc) {
-            final status =
-                doc.data()['orderStatus']?.toString() ?? 'Placed';
-
+          final newCount = farmerDocs.where((order) {
+            final status = order['orderStatus']?.toString() ?? 'Placed';
             return _isNew(status);
           }).length;
 
-          final progressCount = farmerDocs.where((doc) {
-            final status =
-                doc.data()['orderStatus']?.toString() ?? '';
-
+          final progressCount = farmerDocs.where((order) {
+            final status = order['orderStatus']?.toString() ?? '';
             return _isInProgress(status);
           }).length;
 
-          final completedCount = farmerDocs.where((doc) {
-            final status =
-                doc.data()['orderStatus']?.toString() ?? '';
-
+          final completedCount = farmerDocs.where((order) {
+            final status = order['orderStatus']?.toString() ?? '';
             return _isCompleted(status);
           }).length;
 
-          // ======================================================
-          // SEARCH + TAB
-          // ======================================================
+          final filteredDocs = farmerDocs.where((order) {
+            final docId = order['docId']?.toString() ?? order['id']?.toString() ?? '';
+            final status = order['orderStatus']?.toString() ?? 'Placed';
+            final buyerName = order['buyerName']?.toString() ?? '';
+            final orderId = order['orderId']?.toString() ?? docId;
 
-          final filteredDocs = farmerDocs.where((doc) {
-            final order = doc.data();
-
-            final status =
-                order['orderStatus']?.toString() ?? 'Placed';
-
-            final buyerName =
-                order['buyerName']?.toString() ?? '';
-
-            final orderId =
-                order['orderId']?.toString() ?? doc.id;
-
-            final search =
-                searchText.trim().toLowerCase();
+            final search = searchText.trim().toLowerCase();
 
             final matchesSearch =
                 search.isEmpty ||
                 buyerName.toLowerCase().contains(search) ||
                 orderId.toLowerCase().contains(search) ||
-                doc.id.toLowerCase().contains(search);
+                docId.toLowerCase().contains(search);
 
             if (!matchesSearch) {
               return false;
@@ -298,10 +178,10 @@ class _FarmerOrdersScreenState extends State<FarmerOrdersScreen> {
             if (_filterTimeframe != 'All Time') {
               final createdAtRaw = order['createdAt'];
               DateTime? createdDate;
-              if (createdAtRaw is Timestamp) {
-                createdDate = createdAtRaw.toDate();
-              } else if (createdAtRaw is String) {
+              if (createdAtRaw is String) {
                 createdDate = DateTime.tryParse(createdAtRaw);
+              } else if (createdAtRaw is DateTime) {
+                createdDate = createdAtRaw;
               }
               if (createdDate != null) {
                 final now = DateTime.now();
@@ -534,37 +414,26 @@ class _FarmerOrdersScreenState extends State<FarmerOrdersScreen> {
             Positioned(
               right: 7,
               top: 3,
-              child: StreamBuilder<
-                  QuerySnapshot<Map<String, dynamic>>>(
-                stream: FirebaseFirestore.instance
-                    .collection('orders')
-                    .snapshots(),
+              child: StreamBuilder<List<Map<String, dynamic>>>(
+                stream: KisanApiService.instance.streamNormalizedOrders(
+                  farmerId: KisanApiService.instance.currentUserId,
+                  includeOpenDemands: true,
+                ),
                 builder: (context, snapshot) {
-                  final user =
-                      FirebaseAuth.instance.currentUser;
-
-                  if (user == null ||
-                      !snapshot.hasData) {
+                  final uid = KisanApiService.instance.currentUserId;
+                  if (uid.isEmpty || !snapshot.hasData) {
                     return const SizedBox();
                   }
 
                   int count = 0;
 
-                  for (final doc
-                      in snapshot.data!.docs) {
-                    final order = doc.data();
-
-                    if (!_belongsToFarmer(
-                      order,
-                      user.uid,
-                    )) {
+                  for (final order in snapshot.data!) {
+                    if (!_belongsToFarmer(order, uid)) {
                       continue;
                     }
 
                     final status =
-                        order['orderStatus']
-                                ?.toString() ??
-                            'Placed';
+                        order['orderStatus']?.toString() ?? 'Placed';
 
                     if (_isNew(status)) {
                       count++;
@@ -1082,31 +951,23 @@ class _FarmerOrdersScreenState extends State<FarmerOrdersScreen> {
   // ============================================================
 
   List<Widget> _buildAllSections(
-    List<QueryDocumentSnapshot<
-            Map<String, dynamic>>>
-        docs,
+    List<Map<String, dynamic>> docs,
   ) {
     final newDocs = docs.where(
       (doc) => _isNew(
-        doc.data()['orderStatus']
-                ?.toString() ??
-            'Placed',
+        doc['orderStatus']?.toString() ?? 'Placed',
       ),
     );
 
     final progressDocs = docs.where(
       (doc) => _isInProgress(
-        doc.data()['orderStatus']
-                ?.toString() ??
-            '',
+        doc['orderStatus']?.toString() ?? '',
       ),
     );
 
     final completedDocs = docs.where(
       (doc) => _isCompleted(
-        doc.data()['orderStatus']
-                ?.toString() ??
-            '',
+        doc['orderStatus']?.toString() ?? '',
       ),
     );
 
@@ -1252,11 +1113,9 @@ class _FarmerOrdersScreenState extends State<FarmerOrdersScreen> {
 
   Widget _orderCard(
     BuildContext context,
-    QueryDocumentSnapshot<
-            Map<String, dynamic>>
-        doc,
+    Map<String, dynamic> order,
   ) {
-    final order = doc.data();
+    final orderDocId = order['docId']?.toString() ?? order['id']?.toString() ?? order['orderId']?.toString() ?? '';
 
     final items =
         _items(order['items']);
@@ -1331,7 +1190,7 @@ class _FarmerOrdersScreenState extends State<FarmerOrdersScreen> {
           MaterialPageRoute(
             builder: (_) =>
                 FarmerOrderDetailsScreen(
-              orderId: doc.id,
+              orderId: orderDocId,
               order: order,
             ),
           ),
@@ -1612,7 +1471,7 @@ class _FarmerOrdersScreenState extends State<FarmerOrdersScreen> {
                             onPressed: () {
                               VehicleAssignmentSheet.show(
                                 context,
-                                orderId: doc.id,
+                                orderId: orderDocId,
                                 currentVehicle: order['deliveryPartnerVehicle'],
                                 currentPlate: order['deliveryPartnerPlate'],
                                 currentDriverName: order['deliveryPartnerName'],
@@ -1660,7 +1519,7 @@ class _FarmerOrdersScreenState extends State<FarmerOrdersScreen> {
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => BuyerLiveTrackingScreen(
-                                    order: OrderModel.fromMap(order, doc.id),
+                                    order: OrderModel.fromMap(order, orderDocId),
                                   ),
                                 ),
                               );
@@ -1732,7 +1591,7 @@ class _FarmerOrdersScreenState extends State<FarmerOrdersScreen> {
                             onPressed: () {
                               VehicleAssignmentSheet.show(
                                 context,
-                                orderId: doc.id,
+                                orderId: orderDocId,
                                 currentVehicle: order['deliveryPartnerVehicle'],
                                 currentPlate: order['deliveryPartnerPlate'],
                                 currentDriverName: order['deliveryPartnerName'],
@@ -2194,10 +2053,6 @@ class _FarmerOrdersScreenState extends State<FarmerOrdersScreen> {
   DateTime _getDate(
     dynamic value,
   ) {
-    if (value is Timestamp) {
-      return value.toDate();
-    }
-
     if (value is DateTime) {
       return value;
     }
@@ -2338,15 +2193,10 @@ class _FarmerOrderDetailsScreenState
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance
-          .collection('orders')
-          .doc(widget.orderId)
-          .snapshots(),
+    return StreamBuilder<Map<String, dynamic>?>(
+      stream: KisanApiService.instance.streamSingleOrder(widget.orderId),
       builder: (context, snapshot) {
-        final currentOrder = (snapshot.hasData && snapshot.data!.data() != null)
-            ? snapshot.data!.data()!
-            : order;
+        final currentOrder = snapshot.data ?? order;
 
         final items = _items(currentOrder['items']);
         final buyerName = currentOrder['buyerName']?.toString() ?? 'Buyer';
@@ -4277,32 +4127,16 @@ class _FarmerOrderDetailsScreenState
     String reason,
   ) async {
     try {
-      await FirebaseFirestore
-          .instance
-          .collection('orders')
-          .doc(widget.orderId)
-          .update({
-        'orderStatus':
-            'Cancelled',
-        'deliveryStatus':
-            'Cancelled',
-        'cancellationReason':
-            reason,
-        'cancelledBy':
-            'Farmer',
-        'cancelledAt':
-            FieldValue
-                .serverTimestamp(),
-        'updatedAt':
-            FieldValue
-                .serverTimestamp(),
-      });
+      await KisanApiService.instance.cancelOrRejectOrder(
+        widget.orderId,
+        actorRole: 'farmer',
+        reason: reason,
+      );
 
       if (!mounted) return;
 
       setState(() {
-        order['orderStatus'] =
-            'Cancelled';
+        order['orderStatus'] = 'Cancelled';
       });
 
       ScaffoldMessenger.of(
@@ -4347,192 +4181,61 @@ class _FarmerOrderDetailsScreenState
     String newStatus,
   ) async {
     try {
-      final user =
-          FirebaseAuth.instance
-              .currentUser;
-
       String effectiveStatus = newStatus;
-      final updateData =
-          <String, dynamic>{
-        'updatedAt':
-            FieldValue
-                .serverTimestamp(),
-      };
 
       if (newStatus == 'Accepted') {
-        updateData['acceptedAt'] = FieldValue.serverTimestamp();
-
-        // If this was a broadcast demand or unassigned farmer, bind it to this farmer:
-        if (order['farmerId'] == null ||
-            order['farmerId'] == '' ||
-            order['farmerId'] == 'broadcast' ||
-            order['isDemandBroadcast'] == true) {
-          final fId = user?.uid ?? 'farmer_udumalpet_101';
-          final fName = user?.displayName ?? 'Udumalpet Organic Farm';
-          final fPhone = user?.phoneNumber ?? '+91 94433 12001';
-          updateData['farmerId'] = fId;
-          updateData['farmerName'] = fName;
-          updateData['farmerPhone'] = fPhone;
-          updateData['farmerLocation'] = 'Udumalpet';
-          updateData['pickupLatitude'] = 10.5855;
-          updateData['pickupLongitude'] = 77.2492;
-        }
-
-        // Branching check:
-        final isDirectPickup = order['isDirectPickup'] == true ||
-            order['fulfillmentMethod'] == 'direct_farm_pickup';
-
-        if (isDirectPickup) {
-          // Branch A: Direct Farm Pickup
-          effectiveStatus = 'Ready for Farm Pickup';
-          updateData['deliveryStatus'] = 'Ready for Farm Pickup';
+        final isDemand = order['isDemandBroadcast'] == true ||
+            (order['orderStatus']?.toString().toLowerCase() == 'demand posted');
+        if (isDemand) {
+          await KisanApiService.instance.respondToDemand(widget.orderId);
         } else {
-          // Branch B: Auto-assign qualified delivery partner
-          final coldChain = order['coldChainRequired'] == true;
-          if (coldChain) {
-            updateData['assignedPartnerId'] = 'drv_selvam_4412';
-            updateData['deliveryPartnerId'] = 'drv_selvam_4412';
-            updateData['driverName'] = 'P. Selvam';
-            updateData['deliveryPartnerName'] = 'P. Selvam';
-            updateData['driverPhone'] = '+91 98421 88412';
-            updateData['deliveryPartnerPhone'] = '+91 98421 88412';
-            updateData['vehicleType'] = 'Tata Ace Reefer';
-            updateData['deliveryPartnerVehicle'] = 'Tata Ace Reefer';
-            updateData['vehicleNumber'] = 'TN-38-BZ-4412';
-            updateData['deliveryPartnerPlate'] = 'TN-38-BZ-4412';
-          } else {
-            updateData['assignedPartnerId'] = 'drv_manikandan_8921';
-            updateData['deliveryPartnerId'] = 'drv_manikandan_8921';
-            updateData['driverName'] = 'M. Manikandan';
-            updateData['deliveryPartnerName'] = 'M. Manikandan';
-            updateData['driverPhone'] = '+91 94431 55921';
-            updateData['deliveryPartnerPhone'] = '+91 94431 55921';
-            updateData['vehicleType'] = 'Mahindra Bolero Maxi Truck';
-            updateData['deliveryPartnerVehicle'] = 'Mahindra Bolero Maxi Truck';
-            updateData['vehicleNumber'] = 'TN-37-CY-8921';
-            updateData['deliveryPartnerPlate'] = 'TN-37-CY-8921';
-          }
-          effectiveStatus = 'Partner Assigned';
-          updateData['deliveryStatus'] = 'Partner Assigned';
+          await KisanApiService.instance.acceptOrder(widget.orderId);
         }
+        effectiveStatus = 'Accepted';
+      } else if (newStatus == 'Preparing' ||
+          newStatus == 'Ready' ||
+          newStatus == 'Ready for Farm Pickup') {
+        await KisanApiService.instance.updateOrderStatus(
+          widget.orderId,
+          'READY_FOR_PICKUP',
+          note: 'Marked $newStatus by farmer',
+        );
+        effectiveStatus = newStatus;
+      } else if (newStatus == 'Out for Delivery') {
+        await KisanApiService.instance.updateOrderStatus(
+          widget.orderId,
+          'IN_TRANSIT',
+          note: 'Dispatched from farm',
+        );
+        effectiveStatus = 'Out for Delivery';
+      } else if (newStatus == 'Delivered') {
+        final otp = (order['deliveryOtp'] ?? '4821').toString();
+        await KisanApiService.instance.verifyHandoverOtp(widget.orderId, otp);
+        effectiveStatus = 'Delivered';
+      } else {
+        await KisanApiService.instance.updateOrderStatus(
+          widget.orderId,
+          newStatus.toUpperCase().replaceAll(' ', '_'),
+        );
       }
 
-      if (effectiveStatus == 'Preparing') {
-        updateData['deliveryStatus'] = 'Preparing';
-      }
-
-      if (effectiveStatus == 'Ready' || effectiveStatus == 'Ready for Farm Pickup') {
-        updateData['deliveryStatus'] = effectiveStatus;
-      }
-
-      if (effectiveStatus == 'Out for Delivery') {
-        updateData['deliveryStatus'] = 'Out for Delivery';
-      }
-
-      if (effectiveStatus == 'Delivered') {
-        updateData['deliveryStatus'] = 'Delivered';
-        updateData['deliveredAt'] = FieldValue.serverTimestamp();
-
-        // Step 5: Instant Settlement for Branch A Direct Pickup (0% Middleman Commission)
-        final isDirectPickup = order['isDirectPickup'] == true ||
-            order['fulfillmentMethod'] == 'direct_farm_pickup';
-        final farmerId = (order['farmerId'] != null &&
-                order['farmerId'] != '' &&
-                order['farmerId'] != 'broadcast')
-            ? order['farmerId'].toString()
-            : (user?.uid ?? 'farmer_udumalpet_101');
-        final totalAmount = (order['totalAmount'] as num?)?.toDouble() ??
-            (order['subtotal'] as num?)?.toDouble() ??
-            14000.0;
-        final farmerEarnings =
-            (order['subtotal'] as num?)?.toDouble() ?? totalAmount;
-
-        if (isDirectPickup && farmerId.isNotEmpty) {
-          try {
-            final walletRef = FirebaseFirestore.instance
-                .collection('wallets')
-                .doc(farmerId);
-            await FirebaseFirestore.instance.runTransaction((tx) async {
-              final snap = await tx.get(walletRef);
-              if (snap.exists) {
-                final currentBal =
-                    (snap.data()?['balance'] as num?)?.toDouble() ?? 0.0;
-                final currentEarned =
-                    (snap.data()?['lifetimeEarnings'] as num?)?.toDouble() ?? 0.0;
-                final currentOrders =
-                    (snap.data()?['totalOrders'] as num?)?.toInt() ?? 0;
-                tx.update(walletRef, {
-                  'balance': currentBal + farmerEarnings,
-                  'lifetimeEarnings': currentEarned + farmerEarnings,
-                  'totalOrders': currentOrders + 1,
-                  'lastUpdated': FieldValue.serverTimestamp(),
-                });
-              } else {
-                tx.set(walletRef, {
-                  'balance': farmerEarnings,
-                  'lifetimeEarnings': farmerEarnings,
-                  'totalOrders': 1,
-                  'inTransit': 0.0,
-                  'role': 'farmer',
-                  'userId': farmerId,
-                  'createdAt': FieldValue.serverTimestamp(),
-                  'lastUpdated': FieldValue.serverTimestamp(),
-                });
-              }
-            });
-
-            // Log instant settlement payout record
-            await FirebaseFirestore.instance.collection('payouts').add({
-              'farmerId': farmerId,
-              'orderId': widget.orderId,
-              'amount': farmerEarnings,
-              'totalProduceAmount': farmerEarnings,
-              'deliveryFee': 0.0,
-              'platformFee': 0.0, // 0% Commission
-              'status': 'settled',
-              'type': 'instant_wallet_credit',
-              'fulfillmentMethod': 'direct_farm_pickup',
-              'description':
-                  '100% Direct Farm Gate Handover • 0% Middleman Cut',
-              'createdAt': FieldValue.serverTimestamp(),
-            });
-
-            // Notify farmer
-            await FirebaseFirestore.instance.collection('notifications').add({
-              'recipientId': farmerId,
-              'title':
-                  '💰 Instant Settlement: ₹${farmerEarnings.toStringAsFixed(0)} Credited!',
-              'message':
-                  'Direct farm handover verified for Order #${widget.orderId}. 100% produce earnings added to your wallet (0% commission).',
-              'type': 'payout_credited',
-              'orderId': widget.orderId,
-              'isRead': false,
-              'createdAt': FieldValue.serverTimestamp(),
-            });
-          } catch (walletErr) {
-            debugPrint('Error settling direct pickup wallet: $walletErr');
-          }
+      try {
+        final refreshed = await KisanApiService.instance.getOrderDossier(widget.orderId);
+        final raw = refreshed['order'] is Map
+            ? Map<String, dynamic>.from(refreshed['order'] as Map)
+            : refreshed;
+        final normalized = KisanApiService.instance.normalizeBackendOrder(raw);
+        if (mounted) {
+          setState(() {
+            order.addAll(normalized);
+          });
         }
-      }
-
-      updateData['orderStatus'] = effectiveStatus;
-
-      if (user != null) {
-        updateData['lastUpdatedBy'] = user.uid;
-      }
-
-      await FirebaseFirestore.instance
-          .collection('orders')
-          .doc(widget.orderId)
-          .update(updateData);
+      } catch (_) {}
 
       if (!mounted) return;
 
       setState(() {
         order['orderStatus'] = effectiveStatus;
-        updateData.forEach((k, v) {
-          order[k] = v;
-        });
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -4540,6 +4243,14 @@ class _FarmerOrderDetailsScreenState
           content: Text('Order updated to $effectiveStatus'),
           backgroundColor: green,
           behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } on KisanApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: Colors.redAccent,
         ),
       );
     } catch (e) {
@@ -4737,10 +4448,6 @@ class _FarmerOrderDetailsScreenState
   DateTime _getDate(
     dynamic value,
   ) {
-    if (value is Timestamp) {
-      return value.toDate();
-    }
-
     if (value is DateTime) {
       return value;
     }

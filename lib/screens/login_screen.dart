@@ -4,9 +4,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../constants/colors.dart';
 import '../services/auth_service.dart';
+import '../services/kisan_api_service.dart';
 import '../navigation/bottom_nav_screen.dart';
+import '../widgets/server_config_dialog.dart';
 import 'otp_screen.dart';
 import 'farmer_register_screen.dart';
+import 'verification_status_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -52,22 +55,26 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => isLoading = true);
 
     try {
-      final String loginEmail = "$mobile@kisanai.app";
-
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: loginEmail,
+      final result = await KisanApiService.instance.loginWithPasswordOrRecoverFirebase(
+        phone: mobile,
         password: password,
+        role: 'farmer',
       );
 
       if (!mounted) return;
+      if (result['offline'] == true) {
+        _showSnackBar("Cloud server offline — exploring with your saved account in sample mode");
+      } else if (result['migrated'] == true) {
+        _showSnackBar("Existing account synced to KisanAI cloud server");
+      }
 
-      Navigator.pushAndRemoveUntil(
+      if (!mounted) return;
+      await VerificationStatusScreen.navigateAfterAuth(
         context,
-        MaterialPageRoute(
-          builder: (_) => const BottomNavScreen(),
-        ),
-        (route) => false,
+        fallbackRole: 'farmer',
       );
+    } on KisanApiException catch (e) {
+      _showSnackBar(e.message, isError: true);
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
 
@@ -150,22 +157,41 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _quickDemoLogin() async {
     setState(() => isLoading = true);
     try {
-      try {
-        await FirebaseAuth.instance.signInAnonymously();
-      } catch (_) {
-        // Continue even if anonymous auth is disabled
+      final result = await KisanApiService.instance.exploreWithoutLogin(
+        role: 'farmer',
+        phone: '9876543210',
+        name: 'Demo Farmer',
+      );
+      if (!mounted) return;
+      if (result['offline'] == true) {
+        _showSnackBar('Exploring Farmer Hub in sample preview (cloud server offline)');
       }
+      if (!mounted) return;
+      await VerificationStatusScreen.navigateAfterAuth(
+        context,
+        fallbackRole: 'farmer',
+      );
+    } on KisanApiException catch (e) {
+      _showSnackBar(e.message, isError: true);
+    } catch (_) {
+      await KisanApiService.instance.startOfflineExploreSession(
+        role: 'farmer',
+        phone: '9876543210',
+        name: 'Demo Farmer',
+      );
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(
-          builder: (_) => const BottomNavScreen(),
-        ),
+        MaterialPageRoute(builder: (_) => const BottomNavScreen()),
         (route) => false,
       );
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
+  }
+
+  Future<void> _showServerConfigDialog() async {
+    await showKisanServerConfigDialog(context);
   }
 
   void _showBillingDialog(String mobile) {
@@ -192,7 +218,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ],
         ),
         content: Text(
-          "Firebase Phone SMS requires Google Cloud Billing. You can sign in immediately using your password, or enter test OTP (123456).",
+          "Live SMS gateway is unavailable in this environment. You can sign in immediately using your password, or enter Sample Mode OTP (123456).",
           style: GoogleFonts.poppins(
             color: Colors.white70,
             fontSize: 14,
@@ -282,16 +308,27 @@ class _LoginScreenState extends State<LoginScreen> {
               children: [
                 const SizedBox(height: 20),
 
-                // Back Button
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new,
-                      color: Colors.white,
+                // Back Button + Server Settings
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new,
+                        color: Colors.white,
+                      ),
                     ),
-                  ),
+                    IconButton(
+                      tooltip: "Backend Server URL",
+                      onPressed: _showServerConfigDialog,
+                      icon: const Icon(
+                        Icons.dns_outlined,
+                        color: Colors.white54,
+                        size: 20,
+                      ),
+                    ),
+                  ],
                 ),
 
                 const SizedBox(height: 10),

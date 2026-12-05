@@ -1,7 +1,10 @@
 services:
   - type: web
-    name: kisanai-cloud-api
-    env: python
+    name: kisanlinkai-backend
+    runtime: python
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /health
     buildCommand: pip install -r requirements-api.txt && python -m kisan_backend.seed
     startCommand: uvicorn kisan_backend.main:app --host 0.0.0.0 --port $PORT
     envVars:
@@ -16,4 +19,8 @@ services:
       - key: FOUNDER_PHONE
         sync: false
       - key: JWT_SECRET
+        generateValue: true
+      - key: HMAC_SECRET
+        generateValue: true
+      - key: DOC_ENCRYPTION_KEY
         generateValue: true

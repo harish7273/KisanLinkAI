@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/product_model.dart';
+import '../services/kisan_api_service.dart';
 import '../services/product_service.dart';
 import '../services/language_service.dart';
 import '../widgets/language_switch_button.dart';
 import 'role_screen.dart';
 import 'buyer_auction_screen.dart';
+import 'verification_status_screen.dart';
 
 class BuyerHomeScreen extends StatefulWidget {
   const BuyerHomeScreen({super.key});
@@ -197,8 +198,10 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
                   _buildHeader(),
 
                   const SizedBox(
-                    height: 20,
+                    height: 14,
                   ),
+
+                  const PendingVerificationBanner(),
 
                   // ==================================================
                   // SEARCH
@@ -1033,8 +1036,7 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
 
   Future<void> _logout() async {
     try {
-      await FirebaseAuth.instance
-          .signOut();
+      await KisanApiService.instance.logout();
 
       if (!mounted) return;
 

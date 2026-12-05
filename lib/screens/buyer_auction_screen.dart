@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'buyer_auction_details_screen.dart';
+import '../services/kisan_api_service.dart';
 import '../services/language_service.dart';
 
 class BuyerAuctionScreen extends StatefulWidget {
@@ -42,16 +42,6 @@ class _BuyerAuctionScreenState
 
   static const Color red =
       Color(0xFFFF5252);
-
-  // ============================================================
-  // FIREBASE
-  // ============================================================
-
-  final CollectionReference<
-          Map<String, dynamic>>
-      _auctionCollection =
-      FirebaseFirestore.instance
-          .collection('auctions');
 
   // ============================================================
   // SEARCH
@@ -586,17 +576,12 @@ class _BuyerAuctionScreenState
   // ============================================================
 
   Widget _buildAuctionStream() {
-    return StreamBuilder<
-        QuerySnapshot<
-            Map<String, dynamic>>>(
-      stream:
-          _auctionCollection
-              .snapshots(),
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: KisanApiService.instance.streamNormalizedAuctions(),
 
       builder:
           (context, snapshot) {
-        if (snapshot.connectionState ==
-            ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
           return const Center(
             child:
                 CircularProgressIndicator(
@@ -614,18 +599,9 @@ class _BuyerAuctionScreenState
                 Map<String, dynamic>>
             auctions = [];
 
-        for (final doc
-            in snapshot.data?.docs ??
+        for (final auction
+            in snapshot.data ??
                 []) {
-          final Map<String, dynamic>
-              data = doc.data();
-
-          final auction =
-              <String, dynamic>{
-            'id': doc.id,
-            ...data,
-          };
-
           if (_matchesSearch(
                 auction,
               ) &&
@@ -2069,12 +2045,11 @@ class _BuyerAuctionScreenState
   DateTime? _toDate(
     dynamic value,
   ) {
-    if (value is Timestamp) {
-      return value.toDate();
-    }
-
     if (value is DateTime) {
       return value;
+    }
+    if (value is String) {
+      return DateTime.tryParse(value);
     }
 
     return null;

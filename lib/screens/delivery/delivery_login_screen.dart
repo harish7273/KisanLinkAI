@@ -1,10 +1,12 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'delivery_home_screen.dart';
+import 'delivery_register_screen.dart';
+import '../verification_status_screen.dart';
+import '../../services/kisan_api_service.dart';
 import '../../services/language_service.dart';
+import '../../widgets/server_config_dialog.dart';
 
 class DeliveryLoginScreen extends StatefulWidget {
   const DeliveryLoginScreen({super.key});
@@ -26,9 +28,15 @@ class _DeliveryLoginScreenState extends State<DeliveryLoginScreen> {
   final _passwordController = TextEditingController();
   final _nameController = TextEditingController();
   final _vehicleNumberController = TextEditingController();
-  String selectedVehicleType = 'Bike';
+  final _dlController = TextEditingController();
+  final _rcController = TextEditingController();
+  final _insuranceController = TextEditingController();
+  final _idLast4Controller = TextEditingController();
+  final _capacityController = TextEditingController(text: '500');
+  String selectedVehicleType = 'Mini-Truck';
+  bool hasColdChain = false;
 
-  final List<String> vehicleTypes = ['Bike', 'Scooter', 'Mini-Truck'];
+  final List<String> vehicleTypes = ['Bike', 'Scooter', 'Mini-Truck', 'Reefer Van', 'EV Cargo'];
 
   @override
   void dispose() {
@@ -36,6 +44,11 @@ class _DeliveryLoginScreenState extends State<DeliveryLoginScreen> {
     _passwordController.dispose();
     _nameController.dispose();
     _vehicleNumberController.dispose();
+    _dlController.dispose();
+    _rcController.dispose();
+    _insuranceController.dispose();
+    _idLast4Controller.dispose();
+    _capacityController.dispose();
     super.dispose();
   }
 
@@ -43,81 +56,88 @@ class _DeliveryLoginScreenState extends State<DeliveryLoginScreen> {
     final phone = _phoneController.text.trim();
     final password = _passwordController.text.trim();
 
-    if (phone.isEmpty || password.isEmpty) {
-      _snack('Please enter your phone number and password');
+    if (phone.length < 10 || password.isEmpty) {
+      _snack('Please enter a valid 10-digit phone number and password');
       return;
     }
 
     setState(() => loading = true);
 
     try {
-      final email = '$phone@delivery.kisanai.app';
-      final fallbackEmail = '$phone@delivery.kisan.app';
-
       if (isLogin) {
-        // Sign in
-        UserCredential cred;
-        try {
-          cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
-            email: email,
-            password: password,
-          );
-        } catch (_) {
-          cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
-            email: fallbackEmail,
-            password: password,
-          );
-        }
-
-        // Verify role
-        final doc = await FirebaseFirestore.instance.collection('users').doc(cred.user!.uid).get();
-        if (doc.exists && doc.data()?['role'] != 'delivery_partner') {
-          await FirebaseAuth.instance.signOut();
-          throw Exception('This account is not registered as a Delivery Partner.');
+        final result = await KisanApiService.instance.loginWithPasswordOrRecoverFirebase(
+          phone: phone,
+          password: password,
+          role: 'delivery_partner',
+        );
+        if (mounted && result['offline'] == true) {
+          _snack('Cloud server offline — exploring with your saved account in sample mode', isError: false);
         }
       } else {
-        // Register
         final name = _nameController.text.trim();
         final vehicleNum = _vehicleNumberController.text.trim();
+        final dl = _dlController.text.trim();
+        final rc = _rcController.text.trim();
+        final ins = _insuranceController.text.trim();
+        final idLast4 = _idLast4Controller.text.trim();
 
-        if (name.isEmpty || vehicleNum.isEmpty) {
-          throw Exception('Please fill in your name and vehicle number.');
+        if (name.isEmpty || vehicleNum.isEmpty || dl.isEmpty || rc.isEmpty) {
+          throw Exception('Please fill name, vehicle number, driving licence, and RC number.');
         }
 
-        final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
+        final docs = <Map<String, String>>[
+          {
+            'doc_type': 'DRIVING_LICENCE',
+            'masked_number': dl,
+            'file_ref': 'dl_${phone}_doc.jpg',
+          },
+          {
+            'doc_type': 'VEHICLE_RC',
+            'masked_number': rc,
+            'file_ref': 'rc_${phone}_doc.jpg',
+          },
+          if (ins.isNotEmpty)
+            {
+              'doc_type': 'INSURANCE',
+              'masked_number': ins,
+              'file_ref': 'ins_${phone}_doc.pdf',
+            },
+          if (idLast4.length == 4)
+            {
+              'doc_type': 'AADHAAR',
+              'masked_number': 'XXXX-$idLast4',
+              'file_ref': 'dl_id_${phone}_$idLast4.jpg',
+            },
+        ];
 
-        final user = cred.user!;
-        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-          'uid': user.uid,
-          'name': name,
-          'phone': phone,
-          'email': email,
-          'role': 'delivery_partner',
-          'vehicleType': selectedVehicleType,
-          'vehicleNumber': vehicleNum,
-          'isOnline': false,
-          'currentLat': 11.0168,
-          'currentLng': 76.9558,
-          'activeOrderId': null,
-          'totalDeliveries': 48,
-          'todayDeliveries': 4,
-          'inProgressDeliveries': 2,
-          'rating': 4.9,
-          'verificationStatus': 'verified',
-          'createdAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
+        await KisanApiService.instance.registerUser(
+          name: name,
+          phone: phone,
+          password: password,
+          role: 'delivery_partner',
+          preferredLanguage: LanguageService.currentLocaleNotifier.value,
+          locationId: 'loc_cbe_central',
+          district: 'Coimbatore',
+          vehicleType: selectedVehicleType,
+          plateNumber: vehicleNum,
+          capacityKg: double.tryParse(_capacityController.text.trim()) ?? 500.0,
+          hasColdChain: hasColdChain,
+          drivingLicence: dl,
+          rcNumber: rc,
+          insurance: ins,
+          idType: 'Aadhaar',
+          idNumberLast4: idLast4,
+          documents: docs,
+        );
       }
 
       if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
+      await VerificationStatusScreen.navigateAfterAuth(
         context,
-        MaterialPageRoute(builder: (_) => const DeliveryHomeScreen()),
-        (route) => false,
+        fallbackRole: 'delivery_partner',
       );
+    } on KisanApiException catch (e) {
+      _snack(e.message);
     } catch (e) {
       _snack(e.toString().replaceAll('Exception: ', ''));
     } finally {
@@ -125,11 +145,47 @@ class _DeliveryLoginScreenState extends State<DeliveryLoginScreen> {
     }
   }
 
-  void _snack(String msg) {
+  Future<void> _quickDemoDeliveryLogin() async {
+    setState(() => loading = true);
+    try {
+      final result = await KisanApiService.instance.exploreWithoutLogin(
+        role: 'delivery_partner',
+        phone: '9876543212',
+        name: 'Demo Delivery Partner',
+      );
+      if (!mounted) return;
+      if (result['offline'] == true) {
+        _snack('Exploring Delivery Partner Hub in sample preview (cloud server offline)', isError: false);
+      }
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const DeliveryHomeScreen()),
+        (route) => false,
+      );
+    } on KisanApiException catch (e) {
+      _snack(e.message);
+    } catch (_) {
+      await KisanApiService.instance.startOfflineExploreSession(
+        role: 'delivery_partner',
+        phone: '9876543212',
+        name: 'Demo Delivery Partner',
+      );
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const DeliveryHomeScreen()),
+        (route) => false,
+      );
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  void _snack(String msg, {bool isError = true}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(msg),
-        backgroundColor: Colors.redAccent,
+        backgroundColor: isError ? Colors.redAccent : Colors.green.shade700,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -145,9 +201,19 @@ class _DeliveryLoginScreenState extends State<DeliveryLoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
+                  ),
+                  IconButton(
+                    tooltip: 'Cloud Server URL',
+                    onPressed: () => showKisanServerConfigDialog(context),
+                    icon: const Icon(Icons.cloud_queue_rounded, color: Colors.white70),
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
               Center(
@@ -225,7 +291,14 @@ class _DeliveryLoginScreenState extends State<DeliveryLoginScreen> {
                     ),
                     Expanded(
                       child: GestureDetector(
-                        onTap: () => setState(() => isLogin = false),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const DeliveryRegisterScreen(),
+                            ),
+                          );
+                        },
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           decoration: BoxDecoration(
@@ -290,6 +363,68 @@ class _DeliveryLoginScreenState extends State<DeliveryLoginScreen> {
                   hint: 'e.g. TN 39 BK 2049',
                 ),
                 const SizedBox(height: 14),
+                _buildField(
+                  controller: _dlController,
+                  label: 'Driving Licence Number',
+                  icon: Icons.credit_card_rounded,
+                  hint: 'e.g. TN39-2019-0048210',
+                ),
+                const SizedBox(height: 14),
+                _buildField(
+                  controller: _rcController,
+                  label: 'Vehicle RC Number',
+                  icon: Icons.description_outlined,
+                  hint: 'e.g. RC-TN39-88120',
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildField(
+                        controller: _insuranceController,
+                        label: 'Insurance Policy',
+                        icon: Icons.verified_user_outlined,
+                        hint: 'Optional ref',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildField(
+                        controller: _idLast4Controller,
+                        label: 'Aadhaar Last 4',
+                        icon: Icons.badge_outlined,
+                        hint: '4 digits',
+                        keyboardType: TextInputType.number,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildField(
+                        controller: _capacityController,
+                        label: 'Capacity (kg)',
+                        icon: Icons.scale_rounded,
+                        hint: '500',
+                        keyboardType: TextInputType.number,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SwitchListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('Cold Chain', style: GoogleFonts.poppins(color: Colors.white70, fontSize: 12)),
+                        activeColor: yellow,
+                        value: hasColdChain,
+                        onChanged: (v) => setState(() => hasColdChain = v),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
               ],
 
               _buildField(
@@ -330,6 +465,25 @@ class _DeliveryLoginScreenState extends State<DeliveryLoginScreen> {
                           isLogin ? 'Sign In as Delivery Partner' : 'Complete Registration',
                           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                         ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Center(
+                child: TextButton.icon(
+                  onPressed: loading ? null : _quickDemoDeliveryLogin,
+                  icon: const Icon(
+                    Icons.play_circle_outline_rounded,
+                    color: yellow,
+                    size: 18,
+                  ),
+                  label: const Text(
+                    'Quick Demo / Explore without login',
+                    style: TextStyle(
+                      color: yellow,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ),
             ],

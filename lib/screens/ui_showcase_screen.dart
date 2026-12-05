@@ -44,7 +44,7 @@ class UiShowcaseScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        "FarmDirect UI/UX Showcase",
+                        "KisanAI UI/UX Showcase",
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 20,

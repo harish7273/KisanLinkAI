@@ -1,5 +1,6 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import '../services/kisan_api_service.dart';
+import 'verification_status_screen.dart';
 
 class BuyerAuctionDetailsScreen
     extends StatefulWidget {
@@ -1332,57 +1333,42 @@ class _BuyerAuctionDetailsScreenState
   // ============================================================
 
   Future<void> _placeBid() async {
-    if (myBid <= currentBid) {
-      _showMessage(
-        'Your bid must be higher than the current bid.',
-      );
+    if (!VerificationStatusScreen.guardVerifiedAction(context)) {
+      return;
+    }
+    final isDutch = (widget.auction['mode']?.toString().toUpperCase() == 'DUTCH');
 
+    final String auctionId = _string(widget.auction['id'], '');
+    if (auctionId.isEmpty) {
+      _showMessage('Auction ID is missing.');
       return;
     }
 
-    final String auctionId =
-        _string(
-      widget.auction['id'],
-      '',
-    );
-
-    if (auctionId.isEmpty) {
-      _showMessage(
-        'Auction ID is missing.',
-      );
-
+    if (!isDutch && myBid <= currentBid) {
+      _showMessage('Your bid must be higher than the current bid.');
       return;
     }
 
     try {
-      await FirebaseFirestore
-          .instance
-          .collection('auctions')
-          .doc(auctionId)
-          .update({
-        'highestBid': myBid,
-        'currentBid': myBid,
-        'bidCount':
-            FieldValue.increment(1),
-        'lastBidAt':
-            FieldValue.serverTimestamp(),
-      });
-
-      if (!mounted) return;
-
-      setState(() {
-        currentBid = myBid;
-        myBid = currentBid + 1;
-      });
-
-      _showMessage(
-        'Bid placed successfully!',
-        success: true,
-      );
+      if (isDutch) {
+        await KisanApiService.instance.acceptDutchAuction(auctionId);
+        if (!mounted) return;
+        _showMessage('Dutch Auction lot purchased at live price!', success: true);
+        Navigator.pop(context);
+      } else {
+        final res = await KisanApiService.instance.placeAuctionBid(auctionId, myBid.toDouble());
+        if (!mounted) return;
+        final newHighest = (res['current_bid'] as num?)?.toDouble() ?? myBid.toDouble();
+        setState(() {
+          currentBid = newHighest;
+          myBid = currentBid + 1;
+        });
+        _showMessage('Bid placed successfully!', success: true);
+      }
+    } on KisanApiException catch (e) {
+      _showMessage(e.message);
     } catch (e) {
-      _showMessage(
-        'Unable to place bid. Please try again.',
-      );
+      _showMessage('Unable to place bid: $e');
     }
   }
 
@@ -1552,12 +1538,11 @@ class _BuyerAuctionDetailsScreenState
   DateTime? _toDate(
     dynamic value,
   ) {
-    if (value is Timestamp) {
-      return value.toDate();
-    }
-
     if (value is DateTime) {
       return value;
+    }
+    if (value is String) {
+      return DateTime.tryParse(value);
     }
 
     return null;

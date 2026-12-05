@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_ai/firebase_ai.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../config/quality_grading_rules.dart';
+import 'kisan_api_service.dart';
 
 class QualityCertificate {
   final String certificateId;
@@ -836,27 +836,52 @@ MANDATORY INSPECTION WORKFLOW:
     );
   }
 
-  /// Feedback Loop: Save user correction to Firestore collection `quality_corrections`
-  /// Reviewed in the Admin Web Dashboard for retraining.
+  /// Registers an assayed produce scan with the shared backend to generate a signed Lot QR Passport & photo hash.
+  static Future<Map<String, dynamic>?> registerLotPassport({
+    required QualityCertificate cert,
+    required String cropId,
+    double quantityKg = 100.0,
+  }) async {
+    try {
+      String? b64Img;
+      if (cert.imagePath != null && cert.imagePath!.isNotEmpty && !cert.imagePath!.startsWith('assets/')) {
+        final f = File(cert.imagePath!);
+        if (await f.exists()) {
+          b64Img = base64Encode(await f.readAsBytes());
+        }
+      }
+      return await KisanApiService.instance.submitQualityScan(
+        declaredCropId: cropId,
+        imageB64: b64Img,
+        rotPct: cert.condition.toLowerCase().contains('rot') ? cert.defectPercentage : 0.0,
+        defectPct: cert.defectPercentage,
+        uniformityPct: cert.uniformityPercentage,
+        ripenessPct: cert.ripenessPercentage,
+        aiConfidence: cert.cropConfidence / 100.0,
+        quantity: quantityKg,
+      );
+    } catch (e) {
+      debugPrint('[QualityScannerService] Backend passport error: $e');
+      rethrow;
+    }
+  }
+
+  /// Feedback Loop: Save user correction to shared backend for Agronomist HITL review.
   static Future<bool> reportIncorrectResult({
     required QualityCertificate cert,
     required String userCorrection,
     required String reason,
   }) async {
     try {
-      await FirebaseFirestore.instance.collection('quality_corrections').add({
-        'certificateId': cert.certificateId,
-        'imagePath': cert.imagePath,
-        'cropName': cert.cropName,
-        'detectedCrop': cert.detectedCrop,
-        'systemGrade': cert.grade,
-        'systemDefectPercentage': cert.defectPercentage,
-        'userCorrection': userCorrection,
-        'reason': reason,
-        'timestamp': FieldValue.serverTimestamp(),
-        'status': 'pending_review',
-      });
-      debugPrint('[QualityScannerService] Correction logged to quality_corrections');
+      await KisanApiService.instance.submitQualityCorrection(
+        certificateId: cert.certificateId,
+        cropName: cert.cropName,
+        detectedCrop: cert.detectedCrop,
+        systemGrade: cert.grade,
+        defectPct: cert.defectPercentage,
+        userCorrection: userCorrection,
+        reason: reason,
+      );
       return true;
     } catch (e) {
       debugPrint('[QualityScannerService] Error logging correction: $e');

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/product_model.dart';
+import '../services/kisan_api_service.dart';
 import '../services/product_service.dart';
 import 'sell_screen.dart';
 
@@ -1338,43 +1338,16 @@ class _ProductPreviewScreenState
   Future<void> _publishProduct(
     BuildContext context,
   ) async {
-    final user =
-        FirebaseAuth.instance.currentUser;
+    final user = KisanApiService.instance.currentUser;
+    final farmerId = KisanApiService.instance.currentUserId;
 
-    if (user == null) {
+    if (user == null || farmerId.isEmpty) {
       _showError(
         context,
         "Please login before publishing.",
       );
       return;
     }
-
-    final farmerId = user.uid;
-
-    debugPrint(
-      "========================================",
-    );
-
-    debugPrint(
-      "🌾 FARMER PRODUCT PUBLISH",
-    );
-
-    debugPrint(
-      "Firebase Auth UID: $farmerId",
-    );
-
-    debugPrint(
-      "Firebase Display Name: "
-      "${user.displayName ?? "Farmer"}",
-    );
-
-    debugPrint(
-      "Product: ${widget.crop}",
-    );
-
-    debugPrint(
-      "========================================",
-    );
 
     setState(() {
       _isPublishing = true;
@@ -1388,7 +1361,7 @@ class _ProductPreviewScreenState
         farmerId: farmerId,
 
         farmerName:
-            user.displayName ??
+            user['name']?.toString() ??
                 "Farmer",
 
         name:
@@ -1462,12 +1435,10 @@ class _ProductPreviewScreenState
       );
 
       debugPrint(
-        "👤 AUTH USER UID: "
-        "${user.uid}",
+        "👤 AUTH USER UID: $farmerId",
       );
 
-      if (product.farmerId !=
-          user.uid) {
+      if (product.farmerId != farmerId) {
         throw Exception(
           "Farmer ID mismatch detected before saving.",
         );

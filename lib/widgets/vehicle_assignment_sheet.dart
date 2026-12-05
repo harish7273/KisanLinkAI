@@ -1,7 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/kisan_api_service.dart';
 import '../services/language_service.dart';
 
 class VehicleAssignmentSheet extends StatefulWidget {
@@ -117,6 +117,7 @@ class _VehicleAssignmentSheetState extends State<VehicleAssignmentSheet> {
   @override
   void initState() {
     super.initState();
+    _loadLiveDrivers();
     // Pre-select if already matching
     if (widget.currentPlate != null && widget.currentPlate!.isNotEmpty) {
       final found = _availableDrivers.indexWhere(
@@ -128,14 +129,45 @@ class _VehicleAssignmentSheetState extends State<VehicleAssignmentSheet> {
     }
   }
 
+  Future<void> _loadLiveDrivers() async {
+    try {
+      final list = await KisanApiService.instance.getDeliveryPartners();
+      if (list.isNotEmpty && mounted) {
+        final mapped = list.map((p) {
+          final hasCold = p['has_cold_chain'] == 1 || p['has_cold_chain'] == true;
+          return <String, dynamic>{
+            'id': p['id']?.toString() ?? '',
+            'name': p['name']?.toString() ?? 'Delivery Partner',
+            'phone': p['phone']?.toString() ?? '',
+            'rating': (p['rating'] as num?)?.toDouble() ?? 4.8,
+            'trips': (p['total_deliveries'] as num?)?.toInt() ?? 0,
+            'deliveryTime': '30 - 50 Mins Direct Dispatch',
+            'safetyScore': 'KYC ${(p['kyc_status'] ?? 'APPROVED')} • GPS Tracked Route',
+            'vehicle': '${p['vehicle_type'] ?? 'Mini-Truck'} (${p['capacity_kg'] ?? 500} kg)',
+            'plate': p['vehicle_number']?.toString() ?? '',
+            'reeferTemp': hasCold ? 'Active Cold Chain Carrier' : 'Standard Agro Carrier',
+            'icon': hasCold ? Icons.ac_unit_rounded : Icons.local_shipping_rounded,
+            'tag': (p['kyc_status'] == 'APPROVED') ? 'Verified Partner' : 'Partner',
+          };
+        }).toList();
+        setState(() {
+          _availableDrivers
+            ..clear()
+            ..addAll(mapped);
+          _selectedIndex = 0;
+        });
+      }
+    } catch (_) {}
+  }
+
   Future<void> _makePhoneCall(String phoneNumber) async {
-    final uri = Uri.parse('tel:');
+    final uri = Uri.parse('tel:$phoneNumber');
     try {
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri);
       }
     } catch (e) {
-      debugPrint('Error calling driver: ');
+      debugPrint('Error calling driver: $e');
     }
   }
 
@@ -145,21 +177,19 @@ class _VehicleAssignmentSheetState extends State<VehicleAssignmentSheet> {
 
     try {
       if (widget.orderId.isNotEmpty) {
-        await FirebaseFirestore.instance.collection('orders').doc(widget.orderId).update({
-          'deliveryPartnerId': chosen['id'],
-          'deliveryPartnerName': chosen['name'],
-          'deliveryPartnerPhone': chosen['phone'],
-          'deliveryPartnerVehicle': chosen['vehicle'],
-          'deliveryPartnerPlate': chosen['plate'],
-          'reeferTemperature': chosen['reeferTemp'],
-          'driverRating': chosen['rating'],
-          'deliveryEstimate': chosen['deliveryTime'],
-          'safetyScore': chosen['safetyScore'],
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
+        await KisanApiService.instance.assignOrder(
+          widget.orderId,
+          chosen['id'].toString(),
+        );
       }
     } catch (e) {
-      debugPrint('Firestore update fallback: ');
+      if (mounted) {
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Assignment failed: $e'), backgroundColor: Colors.redAccent),
+        );
+      }
+      return;
     }
 
     if (widget.onAssigned != null) {
@@ -177,7 +207,7 @@ class _VehicleAssignmentSheetState extends State<VehicleAssignmentSheet> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  ' ( - )',
+                  'Assigned ${chosen['name']} (${chosen['plate']})',
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                 ),
               ),

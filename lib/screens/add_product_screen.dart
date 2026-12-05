@@ -1,10 +1,10 @@
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import '../services/kisan_api_service.dart';
 
 import 'ai_pricing_screen.dart';
 import 'kisan_voice_screen.dart';
 import 'quality_scanner_screen.dart';
+import 'verification_status_screen.dart';
 
 class AddProductScreen extends StatefulWidget {
   final String? initialCrop;
@@ -151,24 +151,15 @@ class _AddProductScreenState
     if (widget.initialLocation != null && widget.initialLocation!.isNotEmpty) {
       locationController.text = widget.initialLocation!;
     } else {
-      // Input-driven: strictly pre-fill only if authenticated user has saved profile location
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .get()
-            .then((doc) {
-          if (doc.exists && mounted && locationController.text.isEmpty) {
-            final data = doc.data();
-            final loc = data?['location'] ?? data?['district'] ?? data?['village'] ?? '';
-            if (loc.toString().trim().isNotEmpty) {
-              setState(() {
-                locationController.text = loc.toString().trim();
-              });
-            }
-          }
-        }).catchError((_) {});
+      final user = KisanApiService.instance.currentUser;
+      if (user != null && mounted && locationController.text.isEmpty) {
+        final profile = user['profile'] is Map
+            ? Map<String, dynamic>.from(user['profile'] as Map)
+            : <String, dynamic>{};
+        final loc = profile['district'] ?? profile['village'] ?? user['district'] ?? '';
+        if (loc.toString().trim().isNotEmpty) {
+          locationController.text = loc.toString().trim();
+        }
       }
     }
 
@@ -192,6 +183,9 @@ class _AddProductScreenState
   // ============================================================
 
   void continueToAiPricing() {
+    if (!VerificationStatusScreen.guardVerifiedAction(context)) {
+      return;
+    }
     if (!_formKey.currentState!
         .validate()) {
       return;

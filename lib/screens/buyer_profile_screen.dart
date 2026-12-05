@@ -1,7 +1,6 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../services/kisan_api_service.dart';
 import 'orders_screen.dart';
 
 class BuyerProfileScreen extends StatefulWidget {
@@ -21,12 +20,6 @@ class _BuyerProfileScreenState extends State<BuyerProfileScreen>
   static const Color background = Color(0xFF080A08);
   static const Color card = Color(0xFF151515);
   static const Color cardLight = Color(0xFF1E1E1E);
-
-  // ============================================================
-  // FIREBASE
-  // ============================================================
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   // ============================================================
   // PROFILE STATE
@@ -89,43 +82,41 @@ class _BuyerProfileScreenState extends State<BuyerProfileScreen>
   // LOAD PROFILE & ORDERS STATS
   // ============================================================
   Future<void> _loadProfile() async {
-    final user = _auth.currentUser;
-
-    if (user == null) {
+    final uid = KisanApiService.instance.currentUserId;
+    if (uid.isEmpty) {
       if (mounted) setState(() => loading = false);
       return;
     }
 
     try {
-      final doc = await _firestore.collection('users').doc(user.uid).get();
+      final user = await KisanApiService.instance.refreshCurrentUser() ??
+          KisanApiService.instance.currentUser ??
+          <String, dynamic>{};
 
       if (!mounted) return;
 
-      final data = doc.data() ?? {};
+      final profile = user['profile'] is Map
+          ? Map<String, dynamic>.from(user['profile'] as Map)
+          : <String, dynamic>{};
 
-      final name = data['name']?.toString() ?? '';
-      final uName = data['username']?.toString() ?? '';
-      final store = data['shopName']?.toString() ?? '';
-      final ph = (data['phone'] ?? data['phoneNumber'] ?? data['mobile'])?.toString() ?? '';
-      final addr = (data['deliveryAddress'] ?? data['address'] ?? data['location'])?.toString() ?? '';
-      final dist = data['district']?.toString() ?? '';
-      final st = data['state']?.toString() ?? '';
-      final avatar = data['profileAvatar']?.toString() ?? '';
+      final name = user['name']?.toString() ?? 'Buyer';
+      final uName = profile['business_name']?.toString() ?? '';
+      final store = profile['business_name']?.toString() ?? '$name Store';
+      final ph = user['phone']?.toString() ?? '';
+      final addr = (user['address'] ?? profile['address'] ?? '').toString();
+      final dist = (user['district'] ?? profile['district'] ?? '').toString();
+      final st = 'Tamil Nadu';
+      final avatar = (profile['profile_avatar'] ?? user['profileAvatar'] ?? '').toString();
 
-      // Count Orders
       int tot = 0;
       int act = 0;
       int del = 0;
 
       try {
-        final ordersSnap = await _firestore
-            .collection('orders')
-            .where('buyerId', isEqualTo: user.uid)
-            .get();
-
-        tot = ordersSnap.docs.length;
-        for (final oDoc in ordersSnap.docs) {
-          final s = oDoc.data()['orderStatus']?.toString().toLowerCase() ?? '';
+        final ordersList = await KisanApiService.instance.fetchNormalizedOrders(buyerId: uid);
+        tot = ordersList.length;
+        for (final o in ordersList) {
+          final s = o['orderStatus']?.toString().toLowerCase() ?? '';
           if (s == 'delivered' || s == 'completed') {
             del++;
           } else if (s != 'cancelled') {
@@ -139,16 +130,14 @@ class _BuyerProfileScreenState extends State<BuyerProfileScreen>
       if (!mounted) return;
 
       setState(() {
-        buyerName = name.trim().isNotEmpty
-            ? name.trim()
-            : (uName.trim().isNotEmpty ? uName.trim() : 'Buyer');
+        buyerName = name.trim().isNotEmpty ? name.trim() : 'Buyer';
         username = uName.trim();
-        email = user.email ?? data['email']?.toString() ?? '';
+        email = user['email']?.toString() ?? '';
         shopName = store.trim().isNotEmpty ? store.trim() : '$buyerName Store';
         phone = ph.trim();
         deliveryAddress = addr.trim();
         district = dist.trim();
-        state = st.trim();
+        state = st;
 
         if (avatar.startsWith('buyer_')) {
           selectedAvatar = avatar;
@@ -164,7 +153,7 @@ class _BuyerProfileScreenState extends State<BuyerProfileScreen>
       debugPrint('Profile loading error: $e');
       if (!mounted) return;
       setState(() {
-        email = user.email ?? '';
+        email = KisanApiService.instance.currentUserPhone;
         loading = false;
       });
     }
@@ -174,17 +163,12 @@ class _BuyerProfileScreenState extends State<BuyerProfileScreen>
   // SAVE AVATAR
   // ============================================================
   Future<void> _saveAvatar(String avatar) async {
-    final user = _auth.currentUser;
-    if (user == null) return;
+    if (KisanApiService.instance.currentUserId.isEmpty) return;
 
     try {
-      await _firestore.collection('users').doc(user.uid).set(
-        {
-          'profileAvatar': avatar,
-          'updatedAt': FieldValue.serverTimestamp(),
-        },
-        SetOptions(merge: true),
-      );
+      await KisanApiService.instance.updateProfile({
+        'profile_avatar': avatar,
+      });
 
       if (!mounted) return;
       setState(() => selectedAvatar = avatar);
@@ -330,24 +314,14 @@ class _BuyerProfileScreenState extends State<BuyerProfileScreen>
 
                                 setSheetState(() => isSaving = true);
 
-                                final user = _auth.currentUser;
-                                if (user != null) {
+                                if (KisanApiService.instance.currentUserId.isNotEmpty) {
                                   try {
-                                    await _firestore
-                                        .collection('users')
-                                        .doc(user.uid)
-                                        .set({
+                                    await KisanApiService.instance.updateProfile({
                                       'name': newName,
-                                      'shopName': newStore.isNotEmpty
-                                          ? newStore
-                                          : '$newName Store',
-                                      'phone': newPhone,
-                                      'deliveryAddress': newAddress,
+                                      'business_name': newStore.isNotEmpty ? newStore : '$newName Store',
                                       'address': newAddress,
                                       'district': newDistrict,
-                                      'updatedAt':
-                                          FieldValue.serverTimestamp(),
-                                    }, SetOptions(merge: true));
+                                    });
 
                                     if (!mounted) return;
 
@@ -630,10 +604,10 @@ class _BuyerProfileScreenState extends State<BuyerProfileScreen>
                     }
 
                     try {
-                      await _auth.sendPasswordResetEmail(email: email);
-                      _showSuccess('Password reset link sent to $email');
+                      await KisanApiService.instance.sendOtp(phone: phone.isNotEmpty ? phone : email, role: 'buyer');
+                      _showSuccess('Verification OTP dispatched for password reset.');
                     } catch (e) {
-                      _showError('Failed to send reset link: $e');
+                      _showError('Unable to trigger password reset: $e');
                     }
                   },
                 ),
@@ -769,7 +743,7 @@ class _BuyerProfileScreenState extends State<BuyerProfileScreen>
     if (shouldLogout != true) return;
 
     try {
-      await _auth.signOut();
+      await KisanApiService.instance.logout();
       if (!mounted) return;
       Navigator.pushNamedAndRemoveUntil(context, '/role', (route) => false);
     } catch (e) {

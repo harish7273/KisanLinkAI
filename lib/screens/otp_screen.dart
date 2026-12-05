@@ -1,13 +1,9 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/colors.dart';
-import '../models/user_model.dart';
-import '../services/auth_service.dart';
-import '../services/firestore_service.dart';
-import '../navigation/bottom_nav_screen.dart';
+import '../services/kisan_api_service.dart';
+import 'verification_status_screen.dart';
 
 class OtpScreen extends StatefulWidget {
   final String verificationId;
@@ -51,14 +47,10 @@ class _OtpScreenState extends State<OtpScreen> {
   final TextEditingController otpController =
       TextEditingController();
 
-  final AuthService _authService = AuthService();
-  final FirestoreService _firestoreService =
-      FirestoreService();
-
   bool isLoading = false;
 
   Future<void> verifyOtp() async {
-    if (otpController.text.trim().length != 6) {
+    if (otpController.text.trim().length < 4) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text("Please enter a valid OTP"),
@@ -73,81 +65,33 @@ class _OtpScreenState extends State<OtpScreen> {
     });
 
     try {
-      User? firebaseUser;
-      if (otpController.text.trim() == '123456' &&
-          (widget.verificationId == 'mock-verification-id' || widget.verificationId.isEmpty)) {
-        try {
-          final cred = await FirebaseAuth.instance.signInAnonymously();
-          firebaseUser = cred.user;
-        } catch (_) {
-          firebaseUser = FirebaseAuth.instance.currentUser;
-        }
-      } else {
-        firebaseUser = await _authService.verifyOTP(
-          verificationId: widget.verificationId,
-          otp: otpController.text.trim(),
-        );
-      }
-
-      if (firebaseUser == null) {
-        throw FirebaseAuthException(
-          code: "login-failed",
-          message: "Unable to verify OTP",
-        );
-      }
-
-      final user = UserModel(
-  uid: firebaseUser.uid,
-  role: "farmer",
-
-  name: widget.name,
-  phone: widget.phone,
-  email: widget.email,
-
-  gender: widget.gender,
-  dob: widget.dob,
-
-  state: widget.state,
-  district: widget.district,
-  village: widget.village,
-
-  farmName: widget.farmName,
-
-  primaryCrop: widget.crop,
-  farmSize: widget.farmSize,
-
-  createdAt: Timestamp.now(),
-);
-
-      try {
-        await _firestoreService.saveUser(user);
-      } catch (_) {}
+      await KisanApiService.instance.verifyOtp(
+        phone: widget.phone,
+        otp: otpController.text.trim(),
+        role: 'farmer',
+        name: widget.name.isNotEmpty ? widget.name : 'Farmer',
+      );
 
       if (!mounted) return;
-
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const BottomNavScreen(),
-        ),
-        (route) => false,
-      );
-    } on FirebaseAuthException catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            e.message ?? "OTP Verification Failed",
+      await VerificationStatusScreen.navigateAfterAuth(context);
+    } on KisanApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: Colors.red,
           ),
-          backgroundColor: Colors.red,
-        ),
-      );
+        );
+      }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString()),
-          backgroundColor: Colors.red,
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString()),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
 
     if (mounted) {
@@ -274,7 +218,7 @@ class _OtpScreenState extends State<OtpScreen> {
                     ),
                     SizedBox(width: 8),
                     Text(
-                      "Your OTP is securely verified by Firebase",
+                      "Your OTP is securely verified by KisanAI",
                       style: TextStyle(
                         color: Colors.white70,
                         fontSize: 13,
