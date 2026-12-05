@@ -1,3 +1,4 @@
+import os
 import json
 import uuid
 import asyncio
@@ -12,7 +13,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .config import APP_ENV, DEMO_OPEN, DATA_MODE, FOUNDER_NAME, FOUNDER_PHONE, API_PORT, SMS_PROVIDER
-from .database import db_session, init_db
+from .database import db_session, init_db, is_turso_enabled
 from .state_machine import (
     transition_order, record_audit_log, record_notification,
     STATE_DEMAND_POSTED, STATE_ACCEPTED, STATE_PARTNER_ASSIGNED,
@@ -30,6 +31,8 @@ from .logistics_auctions import router as logistics_auctions_router
 from .marketplace import router as marketplace_router
 
 _DEMO_RESET_LOCK = threading.Lock()
+_BOOTSTRAP_LOCK = threading.Lock()
+_BOOTSTRAPPED = False
 
 app = FastAPI(
     title="KisanAI Unified Cloud API",
@@ -37,21 +40,29 @@ app = FastAPI(
     version="2.5.0"
 )
 
-# Initialize database schema cleanly on startup (safe & non-destructive)
-init_db()
+def _ensure_ready():
+    global _BOOTSTRAPPED
+    if _BOOTSTRAPPED and not os.environ.get("KISANAI_DB_PATH"):
+        return
+    with _BOOTSTRAP_LOCK:
+        init_db()
+        if DATA_MODE == "sample":
+            try:
+                with db_session() as conn:
+                    cnt = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+                if cnt == 0:
+                    seed_database()
+            except Exception:
+                pass
+        _BOOTSTRAPPED = True
+
+if not os.environ.get("VERCEL"):
+    init_db()
 
 @app.on_event("startup")
 def ensure_sample_bootstrap():
     """Populate sample data once if running in sample mode against a fresh DB container."""
-    init_db()
-    if DATA_MODE == "sample":
-        try:
-            with db_session() as conn:
-                cnt = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
-            if cnt == 0:
-                seed_database()
-        except Exception:
-            pass
+    _ensure_ready()
 
 # CORS configuration for GitHub Pages and cloud clients
 app.include_router(kyc_router)
@@ -72,6 +83,8 @@ app.add_middleware(
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
+    if not _BOOTSTRAPPED:
+        _ensure_ready()
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -124,6 +137,7 @@ def health_check():
     return {
         "status": "healthy" if db_ready else "degraded",
         "db_ready": db_ready,
+        "storage_backend": "turso" if is_turso_enabled() else "sqlite",
         "app_env": APP_ENV,
         "demo_open": DEMO_OPEN,
         "data_mode": DATA_MODE,
@@ -1284,6 +1298,9 @@ async def reset_demo(staff: Dict[str, Any] = Depends(require_staff_auth)):
 @app.get("/api/v1/realtime/stream")
 async def realtime_stream(request: Request):
     async def event_generator():
+        if os.environ.get("VERCEL"):
+            yield f"event: connected\ndata: {json.dumps({'status': 'connected', 'mode': 'serverless', 'timestamp': datetime.now(timezone.utc).isoformat()})}\n\n"
+            return
         q = asyncio.Queue()
         event_subscribers.append(q)
         try:

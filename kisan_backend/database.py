@@ -2,20 +2,44 @@ import os
 import sqlite3
 import json
 import hashlib
+from pathlib import Path
 from datetime import datetime, timezone
 from contextlib import contextmanager
 from .config import DB_PATH
+from .turso_db import TursoConnection
+
+
+def is_turso_enabled() -> bool:
+    if os.environ.get("KISANAI_DB_PATH"):
+        return False
+    return bool(
+        (os.environ.get("TURSO_DATABASE_URL") or "").strip()
+        and (os.environ.get("TURSO_AUTH_TOKEN") or "").strip()
+    )
+
 
 def _resolve_db_path():
     custom = os.environ.get("KISANAI_DB_PATH")
-    return custom if custom else DB_PATH
+    if custom:
+        return custom
+    if os.environ.get("VERCEL"):
+        mode = os.environ.get("DATA_MODE", "sample").lower()
+        return str(Path("/tmp") / f"kisanai_{mode}.db")
+    return DB_PATH
+
 
 def get_connection():
+    if is_turso_enabled():
+        return TursoConnection(
+            os.environ["TURSO_DATABASE_URL"],
+            os.environ["TURSO_AUTH_TOKEN"],
+        )
     conn = sqlite3.connect(_resolve_db_path(), timeout=20.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
     return conn
+
 
 @contextmanager
 def db_session():
@@ -29,7 +53,15 @@ def db_session():
     finally:
         conn.close()
 
-def init_db():
+
+def init_db(force: bool = False):
+    if not force and is_turso_enabled():
+        with db_session() as chk_conn:
+            r = chk_conn.cursor().execute(
+                "SELECT count(*) AS cnt FROM sqlite_master WHERE type='table' AND name IN ('users','verification_reviews','orders','audit_logs');"
+            ).fetchone()
+            if r and r["cnt"] == 4:
+                return
     with db_session() as conn:
         cursor = conn.cursor()
         
@@ -726,28 +758,40 @@ def init_db():
             "ALTER TABLE orders ADD COLUMN cancelled_by TEXT;",
             "ALTER TABLE tracking_points ADD COLUMN temperature_celsius REAL;",
         ]
-        for sql in migrations:
-            try:
-                cursor.execute(sql)
-            except Exception:
-                pass
+        # Commit base tables/indices before running idempotent column/trigger DDL
+        conn.commit()
+        if hasattr(conn, "execute_ddl_ignore_errors"):
+            conn.execute_ddl_ignore_errors(migrations)
+        else:
+            for sql in migrations:
+                try:
+                    cursor.execute(sql)
+                except Exception:
+                    pass
 
-        try:
-            cursor.execute("""
+        trigger_ddls = [
+            """
             CREATE TRIGGER IF NOT EXISTS trg_prevent_audit_update
             BEFORE UPDATE ON audit_logs
             BEGIN
                 SELECT RAISE(ABORT, 'IMMUTABLE_LOG: Audit logs cannot be modified');
             END;
-            """)
-            cursor.execute("""
+            """,
+            """
             CREATE TRIGGER IF NOT EXISTS trg_prevent_audit_delete
             BEFORE DELETE ON audit_logs
             BEGIN
                 SELECT RAISE(ABORT, 'IMMUTABLE_LOG: Audit logs cannot be deleted');
             END;
-            """)
-        except Exception:
-            pass
+            """,
+        ]
+        if hasattr(conn, "execute_ddl_ignore_errors"):
+            conn.execute_ddl_ignore_errors(trigger_ddls)
+        else:
+            for t_sql in trigger_ddls:
+                try:
+                    cursor.execute(t_sql)
+                except Exception:
+                    pass
 
     print("[Database] Schema initialized successfully.")
