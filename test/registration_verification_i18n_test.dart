@@ -55,6 +55,16 @@ void main() {
         'specify_other_buyer_type',
         'specify_other_vehicle_desc',
         'consent_checkbox_label',
+        'verify_otp_btn',
+        'mandatory_sms_otp_title',
+        'demo_otp_verification_title',
+        'phone_verified_sms_badge',
+        'phone_verified_demo_badge',
+        'otp_required_real_mode_error',
+        'reg_success_title',
+        'reg_success_ref_label',
+        'track_verification_btn',
+        'server_unreachable_title',
       ];
 
       for (final lang in ['en', 'ta', 'hi']) {

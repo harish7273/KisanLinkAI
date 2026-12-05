@@ -8,14 +8,18 @@ services:
     buildCommand: pip install -r requirements-api.txt && python -m kisan_backend.seed
     startCommand: uvicorn kisan_backend.main:app --host 0.0.0.0 --port $PORT
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
       - key: APP_ENV
         value: production
       - key: DEMO_OPEN
         value: "true"
       - key: DATA_MODE
         value: sample
+      - key: SMS_PROVIDER
+        value: none
       - key: FOUNDER_NAME
-        sync: false
+        value: Harish.R
       - key: FOUNDER_PHONE
         sync: false
       - key: JWT_SECRET

@@ -42,6 +42,8 @@ class KisanApiService {
       ValueNotifier<Map<String, dynamic>?>(null);
   final ValueNotifier<bool> isBackendOnlineNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<String> dataModeNotifier = ValueNotifier<String>('sample');
+  bool smsConfigured = false;
+  bool get isRealMode => dataModeNotifier.value == 'real';
 
   String? get token => _token;
   Map<String, dynamic>? get currentUser => _currentUser;
@@ -130,6 +132,7 @@ class KisanApiService {
           ApiConfig.setWorkingUrl(candidate);
           isBackendOnlineNotifier.value = true;
           dataModeNotifier.value = body['data_mode']?.toString() ?? 'sample';
+          smsConfigured = body['sms_configured'] == true;
           return candidate;
         }
       } catch (_) {}
@@ -195,7 +198,7 @@ class KisanApiService {
       isBackendOnlineNotifier.value = false;
       throw KisanApiException(
         0,
-        'Unable to reach KisanAI server ($base). Tap "Quick Demo / Explore without login" or check Server URL.',
+        'Unable to reach KisanAI server ($base). Please check internet or configure Server URL.',
         isGatewayOrUnreachable: true,
       );
     }
@@ -212,7 +215,7 @@ class KisanApiService {
       isBackendOnlineNotifier.value = false;
       throw KisanApiException(
         res.statusCode,
-        'KisanAI cloud server is not live at $base yet. Tap "Quick Demo / Explore without login" below or set a live Cloud Server URL.',
+        'KisanAI cloud server is unavailable at $base (HTTP ${res.statusCode}). Please check Server URL or retry.',
         isGatewayOrUnreachable: true,
       );
     }
@@ -328,6 +331,24 @@ class KisanApiService {
       '/api/v1/auth/otp/send',
       body: {
         'phone': phone.trim(),
+        'role': role,
+      },
+      bypassOfflineExplore: true,
+    );
+    return Map<String, dynamic>.from(res as Map);
+  }
+
+  Future<Map<String, dynamic>> checkRegistrationOtp({
+    required String phone,
+    required String otp,
+    required String role,
+  }) async {
+    final res = await _request(
+      'POST',
+      '/api/v1/auth/otp/check',
+      body: {
+        'phone': phone.trim(),
+        'otp': otp.trim(),
         'role': role,
       },
       bypassOfflineExplore: true,
@@ -586,6 +607,7 @@ class KisanApiService {
     String? selfieRef,
     bool consentGiven = true,
     String? otpCode,
+    String? otpVerificationToken,
     String verificationStage = 'PENDING_VERIFICATION',
   }) async {
     final res = await _request('POST', '/api/v1/auth/register', body: {
@@ -640,6 +662,8 @@ class KisanApiService {
       if (selfieRef != null && selfieRef.trim().isNotEmpty) 'selfie_ref': selfieRef.trim(),
       'consent_given': consentGiven,
       if (otpCode != null && otpCode.trim().isNotEmpty) 'otp_code': otpCode.trim(),
+      if (otpVerificationToken != null && otpVerificationToken.trim().isNotEmpty)
+        'otp_verification_token': otpVerificationToken.trim(),
       'verification_stage': verificationStage,
     }, bypassOfflineExplore: true);
     final data = Map<String, dynamic>.from(res as Map);

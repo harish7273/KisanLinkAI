@@ -5,6 +5,7 @@ import '../../constants/colors.dart';
 import '../../services/kisan_api_service.dart';
 import '../../services/language_service.dart';
 import '../../widgets/language_switch_button.dart';
+import '../../widgets/registration_widgets.dart';
 import '../verification_status_screen.dart';
 
 class DeliveryRegisterScreen extends StatefulWidget {
@@ -59,8 +60,8 @@ class _DeliveryRegisterScreenState extends State<DeliveryRegisterScreen> {
   String _idType = 'Aadhaar';
   final _idLast4Ctrl = TextEditingController();
   final _otpCtrl = TextEditingController();
-  String? _devOtpHint;
-  bool _sendingOtp = false;
+  String? _otpVerificationToken;
+  String? _phoneVerificationMethod;
 
   static const Color gold = Color(0xFFFFC107);
 
@@ -135,29 +136,6 @@ class _DeliveryRegisterScreenState extends State<DeliveryRegisterScreen> {
         opt['id'].toString();
   }
 
-  Future<void> _sendOtp() async {
-    final phone = _phoneCtrl.text.trim();
-    if (phone.length < 10) {
-      _toast(tr('enter_valid_phone'), isError: true);
-      return;
-    }
-    setState(() => _sendingOtp = true);
-    try {
-      final res = await KisanApiService.instance.sendOtp(
-        phone: phone,
-        role: 'delivery_partner',
-      );
-      if (mounted) {
-        setState(() => _devOtpHint = res['dev_otp']?.toString());
-        _toast(tr('otp_sent_msg'));
-      }
-    } catch (e) {
-      _toast(e.toString(), isError: true);
-    } finally {
-      if (mounted) setState(() => _sendingOtp = false);
-    }
-  }
-
   bool _validateCurrentStep() {
     if (_step == 0) {
       if (_nameCtrl.text.trim().length < 2) {
@@ -168,7 +146,7 @@ class _DeliveryRegisterScreenState extends State<DeliveryRegisterScreen> {
         _toast(tr('enter_valid_phone'), isError: true);
         return false;
       }
-      if (_passwordCtrl.text.length < 4) {
+      if (_passwordCtrl.text.length < 6) {
         _toast(tr('password_min_length'), isError: true);
         return false;
       }
@@ -212,6 +190,12 @@ class _DeliveryRegisterScreenState extends State<DeliveryRegisterScreen> {
         _toast(tr('enter_id_last4'), isError: true);
         return false;
       }
+      if (KisanApiService.instance.isRealMode &&
+          (_otpVerificationToken == null || _otpVerificationToken!.isEmpty) &&
+          _otpCtrl.text.trim().isEmpty) {
+        _toast(tr('otp_required_real_mode_error'), isError: true);
+        return false;
+      }
       if (!_consentGiven) {
         _toast(tr('consent_required_error'), isError: true);
         return false;
@@ -222,6 +206,12 @@ class _DeliveryRegisterScreenState extends State<DeliveryRegisterScreen> {
 
   Future<void> _submitRegistration() async {
     if (!_validateCurrentStep()) return;
+    if (KisanApiService.instance.isRealMode &&
+        (_otpVerificationToken == null || _otpVerificationToken!.isEmpty) &&
+        _otpCtrl.text.trim().isEmpty) {
+      _toast(tr('otp_required_real_mode_error'), isError: true);
+      return;
+    }
     setState(() => _submitting = true);
     try {
       final opt = _currentVehicleOption;
@@ -255,7 +245,7 @@ class _DeliveryRegisterScreenState extends State<DeliveryRegisterScreen> {
           },
       ];
 
-      await KisanApiService.instance.registerUser(
+      final regRes = await KisanApiService.instance.registerUser(
         name: _nameCtrl.text.trim(),
         phone: _phoneCtrl.text.trim(),
         password: _passwordCtrl.text,
@@ -288,6 +278,16 @@ class _DeliveryRegisterScreenState extends State<DeliveryRegisterScreen> {
         emergencyContact: _emergencyCtrl.text.trim(),
         consentGiven: _consentGiven,
         otpCode: _otpCtrl.text.trim().isNotEmpty ? _otpCtrl.text.trim() : null,
+        otpVerificationToken: _otpVerificationToken,
+      );
+
+      if (!mounted) return;
+      setState(() => _submitting = false);
+
+      await showRegistrationSuccessDialog(
+        context,
+        response: regRes,
+        accentColor: gold,
       );
 
       if (!mounted) return;
@@ -296,7 +296,16 @@ class _DeliveryRegisterScreenState extends State<DeliveryRegisterScreen> {
         fallbackRole: 'delivery_partner',
       );
     } on KisanApiException catch (e) {
-      _toast(e.message, isError: true);
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      if (e.isGatewayOrUnreachable) {
+        final shouldRetry = await showBackendUnreachableDialog(context, detail: e.message);
+        if (shouldRetry && mounted) {
+          await _submitRegistration();
+        }
+      } else {
+        _toast(e.message, isError: true);
+      }
     } catch (e) {
       _toast(tr('registration_failed_retry'), isError: true);
     } finally {
@@ -734,49 +743,20 @@ class _DeliveryRegisterScreenState extends State<DeliveryRegisterScreen> {
               ],
             ),
             const SizedBox(height: 14),
-            // Optional inline Phone OTP verification
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr('optional_otp_verification'),
-                    style: const TextStyle(color: Colors.white70, fontSize: 12.5),
-                  ),
-                  if (_devOtpHint != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        'Dev/Sample OTP: $_devOtpHint',
-                        style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _input(
-                          _otpCtrl,
-                          tr('enter_otp'),
-                          Icons.sms_outlined,
-                          keyboardType: TextInputType.number,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton(
-                        onPressed: _sendingOtp ? null : _sendOtp,
-                        child: Text(_sendingOtp ? '...' : tr('send_otp')),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+            RegistrationOtpBox(
+              phoneController: _phoneCtrl,
+              otpController: _otpCtrl,
+              role: 'delivery_partner',
+              accentColor: gold,
+              surfaceColor: AppColors.surface,
+              borderColor: AppColors.border,
+              onVerificationChanged: (token, method) {
+                setState(() {
+                  _otpVerificationToken = token;
+                  _phoneVerificationMethod = method;
+                });
+              },
+              onFeedback: (msg, {required bool isError}) => _toast(msg, isError: isError),
             ),
             const SizedBox(height: 12),
             CheckboxListTile(
@@ -808,6 +788,14 @@ class _DeliveryRegisterScreenState extends State<DeliveryRegisterScreen> {
           MapEntry(tr('driving_licence'), _dlCtrl.text.trim()),
           MapEntry(tr('district'), '${_districtCtrl.text.trim()}, ${_stateCtrl.text.trim()}'),
           MapEntry(tr('service_districts_label'), _districtsCoveredCtrl.text.trim()),
+          MapEntry(
+            tr('reg_success_phone_label'),
+            _phoneVerificationMethod == 'sms'
+                ? tr('phone_verified_sms_badge')
+                : (_phoneVerificationMethod == 'demo_otp'
+                    ? tr('phone_verified_demo_badge')
+                    : tr('phone_otp_pending_badge')),
+          ),
         ];
         return Container(
           padding: const EdgeInsets.all(16),

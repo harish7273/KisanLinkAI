@@ -5,10 +5,6 @@ class ApiConfig {
     defaultValue: 'https://kisanlinkai-backend.onrender.com',
   );
 
-  /// Secondary Render blueprint alias in case service is provisioned as kisanai-cloud-api
-  static const String hostedCloudFallbackUrl =
-      'https://kisanai-cloud-api.onrender.com';
-
   /// Override this when pointing the app to a custom HTTPS cloud deployment
   static String? customBackendUrl;
 
@@ -18,7 +14,7 @@ class ApiConfig {
   /// Cached working URL
   static String? _workingBackendUrl;
 
-  /// Returns candidate cloud backend URLs in order of priority (no localhost defaults)
+  /// Returns candidate cloud backend URLs in order of priority (single canonical URL unless overridden)
   static List<String> get candidateBackendUrls {
     final List<String> list = [];
     if (customBackendUrl != null && customBackendUrl!.isNotEmpty) {
@@ -31,9 +27,6 @@ class ApiConfig {
     }
     if (!list.contains(hostedCloudApiUrl)) {
       list.add(hostedCloudApiUrl);
-    }
-    if (!list.contains(hostedCloudFallbackUrl)) {
-      list.add(hostedCloudFallbackUrl);
     }
     return list;
   }

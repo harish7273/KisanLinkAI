@@ -289,17 +289,6 @@ class KisanDataStore {
 
   async syncWithBackend() {
     const candidates = [this.getApiBaseUrl()];
-    const hasOverride = (() => {
-      try {
-        return !!(window.KISAN_API_BASE_URL || localStorage.getItem("kisanai_api_base_url"));
-      } catch (_) {
-        return !!window.KISAN_API_BASE_URL;
-      }
-    })();
-    if (!hasOverride && !candidates.includes("https://kisanai-cloud-api.onrender.com")) {
-      candidates.push("https://kisanai-cloud-api.onrender.com");
-    }
-
     let healthRes = null;
     let resolvedBase = candidates[0];
     try {

@@ -62,9 +62,11 @@ KisanAI runs as one connected multi-client system backed by FastAPI (`kisan_back
 
 ## 4. KEY API ENDPOINTS UPGRADED / ADDED
 
+- `GET /` & `GET /health` (`kisan_backend/main.py`) — Root JSON identity + live SQLite connectivity probe (`db_ready`) and SMS provider readiness metadata (`sms_provider`, `sms_configured`).
 - `GET /api/v1/config/vehicle-options` — Returns the 12 localized vehicle options and dynamic validation metadata.
 - `GET /api/v1/staff/role-matrix` — Returns authoritative RBAC capability matrix for the authenticated staff role.
-- `POST /api/v1/auth/register` — Role-specific registration returning JWT, `application_ref`, `kyc_status`, `phone_verified`, `is_active`, and `assigned_reviewer_role`.
+- `POST /api/v1/auth/otp/check` — Verifies registration OTP inline without creating a duplicate premature user row, issuing a signed short-lived `otp_verification_token` (`sms` in real mode; `demo_otp` in sample mode).
+- `POST /api/v1/auth/register` — Role-specific registration returning JWT, `application_ref`, `kyc_status`, `phone_verified`, `phone_verification_method`, `is_active`, and `assigned_reviewer_role` (enforcing mandatory SMS OTP verification in `DATA_MODE=real`, never auto-setting `phone_verified=1` in sample mode without verification).
 - `POST /api/v1/auth/resubmit-verification` — Updates applicant fields/documents and returns `CORRECTION_REQUIRED` dossiers to `PENDING_VERIFICATION`.
 - `GET /api/v1/kyc/queue` — Staff-authenticated filtered queue (`role`, `status`, `district`, `assigned_reviewer_id`, `date_from`, `date_to`, `q`) with full profile specs, documents, and `reviews` history.
 - `POST /api/v1/kyc/{user_id}/review` — Staff RBAC-enforced decision endpoint (`APPROVE`, `REJECT`, `CORRECTION_REQUIRED`, `UNDER_REVIEW`, `SUSPEND`, `ACTIVATE`, `ASSIGN_REVIEWER`, `ADD_NOTE`).
@@ -74,8 +76,8 @@ KisanAI runs as one connected multi-client system backed by FastAPI (`kisan_back
 
 ## 5. MULTILINGUAL AUDIT REPORT (EN / TA / HI)
 
-- **Admin Website (`admin-web/js/i18n.js`):** **168 keys** verified via Node VM `auditMissing()`: **0 missing Tamil (`ta`) keys, 0 missing Hindi (`hi`) keys**. Applies `html[lang="ta"]` / `html[lang="hi"]` typography and line-height rules in `admin-web/css/components.css` to prevent glyph clipping.
-- **Flutter Mobile App (`lib/services/language_service.dart`):** **594 keys** in `'en'`, `'ta'`, and `'hi'`. Audited all **331** `tr()` call sites across `lib/` using `audit_i18n.py`: **0 missing EN keys, 0 missing TA keys, 0 missing HI keys**.
+- **Admin Website (`admin-web/js/i18n.js`):** **200 keys** verified via Node VM `auditMissing()`: **0 missing Tamil (`ta`) keys, 0 missing Hindi (`hi`) keys**. Applies `html[lang="ta"]` / `html[lang="hi"]` typography and line-height rules in `admin-web/css/components.css` to prevent glyph clipping.
+- **Flutter Mobile App (`lib/services/language_service.dart`):** Audited via Python key-parity script (`442` EN keys, `439` TA keys, `439` HI keys): all **196** unique `tr()` keys referenced across `lib/` have **0 missing EN, 0 missing TA, and 0 missing HI translations**.
 
 ---
 
@@ -93,27 +95,28 @@ KisanAI runs as one connected multi-client system backed by FastAPI (`kisan_back
 
 ---
 
-## 7. VERIFIED POST-EDIT TEST & BUILD RESULTS
+## 7. VERIFIED POST-EDIT TEST & BUILD RESULTS (LOCAL ISOLATED STACK)
 
-- **Backend Isolated Test Suites (`scratch/run_all_backend_isolated.py`):**
-  - `test_phase*.py`: **62/62 passed**
-  - `kisan_backend.tests.test_unified_e2e`: **2/2 passed**
-  - `kisan_backend.tests.test_workflows_and_reset`: **3/3 passed**
-  - `scripts/phase12_master_attack_suite.py`: **6/6 attacks blocked**
-- **Flutter Tests (`flutter test --no-pub`):**
-  - `offline_explore_test.dart`, `registration_verification_i18n_test.dart`, `location_and_workflow_test.dart`, `verify_input_driven_features.dart`, `test_voice.dart`, `test_voice_nlu.dart`: **52/52 passed**
-  - `test_scanner_truth.dart`: **5/5 passed**
-- **Flutter Static Analysis (`flutter analyze --no-fatal-warnings --no-fatal-infos lib test`):** Exited with **code 0** (zero errors).
+- **Backend Test Suites (`python -m unittest discover -s "kisan_backend\tests" -v`):** **70/70 passed** (including `test_otp_and_root.py` validating `GET /`, `/health`, honest unverified vs verified OTP in sample mode, and strict mandatory SMS OTP enforcement in real mode, plus `test_phase*.py`, `test_unified_e2e.py`, and `test_workflows_and_reset.py`).
+- **Security Attack Suite (`scripts/phase12_master_attack_suite.py`):** **6/6 attacks blocked**.
+- **Live Local Uvicorn + Headless Chrome CDP Verification:**
+  - Verified live HTTP `200` on `GET /` and `GET /health` (`db_ready=True`, CORS `Access-Control-Allow-Origin: *`), live Farmer OTP check + registration (`APP-FAR-...`, `phone_verification_method=demo_otp`), Field Officer approval, and Founder `POST /api/v1/admin/reset-demo`.
+  - Verified Admin Web in Headless Chrome: unmistakable red Offline Cache Warning banner + Retry/URL buttons when backend is unreachable; live banner clear + EN/TA/HI sidebar & drawer switching (`0` horizontal overflow) + Reset Demo Data button visible when connected to Uvicorn in sample mode.
+- **Flutter Tests (`flutter test --no-pub`):** **12/12 passed** (`location_and_workflow_test.dart`, `offline_explore_test.dart`, `registration_verification_i18n_test.dart`).
+- **Flutter Static Analysis:** `0 errors` across the project; `0 warnings` and `0 errors` across edited registration widgets and services (`registration_widgets.dart`, `delivery_register_screen.dart`).
 - **CI Security & Hygiene Checks:**
   - `python -m kisan_backend.integrity`: **Total Problems Found: 0**
   - `python admin-web/scan_emojis.py`: **PASSED: 0 violations**
-  - `python admin-web/build_index.py`: **admin-web/index.html validated successfully (185763 bytes)**
+  - `python admin-web/build_index.py`: **admin-web/index.html validated successfully (188,731 bytes)**
   - `python scripts/secret_scan.py`: **0 findings**
-- **Signed Release APK (`KisanAI.apk`):**
-  - Built via `flutter build apk --release --target-platform android-arm64` (`98,649,557` bytes / ~94.1 MB, SHA-256 `A263EEB898E5DC35BDF2D97D93D2232C064A7C423465D99150C873CC568FCF0C`).
+  - `node scripts/check_syntax_all_js.js`: **All 10 JS files passed syntax check**
+- **Release APK (`KisanAI.apk`):**
+  - Built via `flutter build apk --release --no-pub` (`141,006,015` bytes / ~134.5 MB, SHA-256 `207C4F399BCBA30B4BF68B00EFDE1AF37A558908D5C2B3FB80E4EAEEB5046128`).
 
 ---
 
-## 8. KNOWN NOTES & DEPLOYMENT BOUNDARY
+## 8. CLOUD DEPLOYMENT STATUS & PENDING FOUNDER ACTION
 
-- All verification servers and test runs executed strictly locally in isolated temporary SQLite databases; production cloud deployment (`render.yaml` / GitHub Pages) and external `git push` are intentionally held pending explicit founder approval.
+- **GitHub Pages (`https://harish7273.github.io/KisanLinkAI/`):** Live (`HTTP 200`), awaiting `git push origin main` to publish the latest `admin-web/` offline/live banner & translation updates.
+- **Render Cloud Backend (`https://kisanlinkai-backend.onrender.com`):** Currently returns `HTTP 404` (`x-render-routing: no-server`) because no Render Web Service has been created/linked under a Render account yet. `render.yaml` (`PYTHON_VERSION: "3.11.11"`, `buildCommand: pip install -r requirements-api.txt && python -m kisan_backend.seed`, `startCommand: uvicorn kisan_backend.main:app --host 0.0.0.0 --port $PORT`, `healthCheckPath: /health`) is ready for one-click Render Blueprint deployment once the latest commit is pushed to `main` and `FOUNDER_PHONE` is supplied in Render.
+- **Pending Live Cloud End-to-End Tests (A–G):** Live mobile-to-Render-to-Pages tests require pushing local commits and deploying the Render service first so `https://kisanlinkai-backend.onrender.com/health` returns `HTTP 200`.

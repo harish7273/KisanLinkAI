@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/kisan_api_service.dart';
 import '../services/language_service.dart';
 import '../widgets/language_switch_button.dart';
+import '../widgets/registration_widgets.dart';
 import 'verification_status_screen.dart';
 
 class BuyerRegistrationScreen extends StatefulWidget {
@@ -38,9 +39,9 @@ class _BuyerRegistrationScreenState
   String _buyerType = 'retailer';
   String _idType = 'Aadhaar';
   bool _loading = false;
-  bool _sendingOtp = false;
   bool _consentGiven = false;
-  String? _devOtpHint;
+  String? _otpVerificationToken;
+  String? _phoneVerificationMethod;
   bool _hidePassword = true;
   bool _hideConfirmPassword = true;
 
@@ -81,28 +82,6 @@ class _BuyerRegistrationScreenState
     super.dispose();
   }
 
-  Future<void> _sendOtp() async {
-    final phone = _usernameController.text.trim();
-    if (phone.length < 10) {
-      _showError(tr('enter_valid_phone'));
-      return;
-    }
-    setState(() => _sendingOtp = true);
-    try {
-      final res = await KisanApiService.instance.sendOtp(phone: phone, role: 'buyer');
-      if (mounted) {
-        setState(() => _devOtpHint = res['dev_otp']?.toString());
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('otp_sent_msg'))),
-        );
-      }
-    } catch (e) {
-      _showError(e.toString());
-    } finally {
-      if (mounted) setState(() => _sendingOtp = false);
-    }
-  }
-
   // ============================================================
   // REGISTER
   // ============================================================
@@ -123,9 +102,26 @@ class _BuyerRegistrationScreenState
       return;
     }
 
+    if (KisanApiService.instance.isRealMode &&
+        (_otpVerificationToken == null || _otpVerificationToken!.isEmpty) &&
+        _otpController.text.trim().isEmpty) {
+      _showError(tr('otp_required_real_mode_error'));
+      return;
+    }
+
+    final phone = _usernameController.text.trim();
+    if (phone.length < 10) {
+      _showError(tr('enter_valid_phone'));
+      return;
+    }
+
     final confirmed = await _showReviewModal();
     if (confirmed != true) return;
 
+    await _submitBuyerToBackend();
+  }
+
+  Future<void> _submitBuyerToBackend() async {
     final name = _nameController.text.trim();
     final shopName = _shopNameController.text.trim();
     final phone = _usernameController.text.trim();
@@ -139,11 +135,6 @@ class _BuyerRegistrationScreenState
     final address = _addressController.text.trim();
     final gstin = _gstinController.text.trim();
     final idLast4 = _idLast4Controller.text.trim();
-
-    if (phone.length < 10) {
-      _showError(tr('enter_valid_phone'));
-      return;
-    }
 
     setState(() {
       _loading = true;
@@ -170,7 +161,7 @@ class _BuyerRegistrationScreenState
           },
       ];
 
-      await KisanApiService.instance.registerUser(
+      final regRes = await KisanApiService.instance.registerUser(
         name: name,
         phone: phone,
         password: password,
@@ -194,6 +185,16 @@ class _BuyerRegistrationScreenState
         documents: docs,
         consentGiven: _consentGiven,
         otpCode: _otpController.text.trim().isNotEmpty ? _otpController.text.trim() : null,
+        otpVerificationToken: _otpVerificationToken,
+      );
+
+      if (!mounted) return;
+      setState(() => _loading = false);
+
+      await showRegistrationSuccessDialog(
+        context,
+        response: regRes,
+        accentColor: orange,
       );
 
       if (!mounted) return;
@@ -202,14 +203,18 @@ class _BuyerRegistrationScreenState
         fallbackRole: 'buyer',
       );
     } on KisanApiException catch (e) {
-      _showError(e.message);
+      if (!mounted) return;
+      setState(() => _loading = false);
+      if (e.isGatewayOrUnreachable) {
+        final shouldRetry = await showBackendUnreachableDialog(context, detail: e.message);
+        if (shouldRetry && mounted) {
+          await _submitBuyerToBackend();
+        }
+      } else {
+        _showError(e.message);
+      }
     } catch (e) {
-      _showError(
-        e.toString().replaceFirst(
-          'Exception: ',
-          '',
-        ),
-      );
+      _showError(tr('registration_failed_retry'));
     } finally {
       if (mounted) {
         setState(() {
@@ -859,52 +864,28 @@ class _BuyerRegistrationScreenState
 
                 const SizedBox(height: 17),
 
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: card,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white12),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tr('optional_otp_verification'),
-                        style: const TextStyle(color: Colors.white70, fontSize: 12),
-                      ),
-                      if (_devOtpHint != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            'Dev/Sample OTP: $_devOtpHint',
-                            style: const TextStyle(color: orange, fontSize: 12),
-                          ),
-                        ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _otpController,
-                              enabled: !_loading,
-                              keyboardType: TextInputType.number,
-                              style: const TextStyle(color: Colors.white, fontSize: 14),
-                              decoration: _inputDecoration(
-                                hint: tr('enter_otp'),
-                                icon: Icons.sms_outlined,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          OutlinedButton(
-                            onPressed: _sendingOtp ? null : _sendOtp,
-                            child: Text(_sendingOtp ? '...' : tr('send_otp')),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                RegistrationOtpBox(
+                  phoneController: _usernameController,
+                  otpController: _otpController,
+                  role: 'buyer',
+                  accentColor: orange,
+                  surfaceColor: card,
+                  borderColor: Colors.white12,
+                  onVerificationChanged: (token, method) {
+                    setState(() {
+                      _otpVerificationToken = token;
+                      _phoneVerificationMethod = method;
+                    });
+                  },
+                  onFeedback: (msg, {required bool isError}) {
+                    if (isError) {
+                      _showError(msg);
+                    } else if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(msg), backgroundColor: Colors.green.shade700),
+                      );
+                    }
+                  },
                 ),
 
                 const SizedBox(height: 12),
@@ -1078,6 +1059,14 @@ class _BuyerRegistrationScreenState
                 '${_districtController.text.trim()}, ${_stateController.text.trim()}',
               ),
               _reviewRow(tr('usual_crops_label'), _usualCropsController.text.trim()),
+              _reviewRow(
+                tr('reg_success_phone_label'),
+                _phoneVerificationMethod == 'sms'
+                    ? tr('phone_verified_sms_badge')
+                    : (_phoneVerificationMethod == 'demo_otp'
+                        ? tr('phone_verified_demo_badge')
+                        : tr('phone_otp_pending_badge')),
+              ),
               const SizedBox(height: 8),
               Text(
                 tr('verification_pending_notice'),

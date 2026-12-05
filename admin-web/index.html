@@ -731,7 +731,7 @@
 
         <!-- Center: Demo Mode / Backend Connection Indicator & Reset Action -->
         <div style="display: flex; align-items: center; gap: 8px;">
-          <div id="demoModeBadge" onclick="window.location.hash='#/admin/controls'; renderActiveWorkspace('#/admin/controls');" title="Click to inspect or configure Cloud Backend URL" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; background: #FEF3C7; border: 1px solid #FCD34D; border-radius: 9999px; font-size: 11px; font-weight: 700; color: #92400E; letter-spacing: 0.02em; cursor: pointer;">
+          <div id="demoModeBadge" onclick="navigateTo('#/admin/settings');" title="Click to inspect or configure Cloud Backend URL" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; background: #FEF3C7; border: 1px solid #FCD34D; border-radius: 9999px; font-size: 11px; font-weight: 700; color: #92400E; letter-spacing: 0.02em; cursor: pointer;">
             <span style="width: 6px; height: 6px; border-radius: 50%; background: #D97706;"></span>
             Demo mode: sample data
           </div>
@@ -760,6 +760,9 @@
           </button>
         </div>
       </header>
+
+      <!-- PERSISTENT CONNECTION STATUS BANNER (OFFLINE VS LIVE) -->
+      <div id="offlineCacheBanner"></div>
 
       <!-- DYNAMIC WORKSPACE (CHANGES COMPLETELY PER ROLE) -->
       <div id="workspaceView">
@@ -965,8 +968,8 @@
   <script src="js/seed-data.js?v=20261205-v6"></script>
   <script src="js/icons-manifest.js?v=20261205-v6"></script>
   <script src="js/role-store.js?v=20261205-v6"></script>
-  <script src="js/i18n.js?v=20261205-v6"></script>
-  <script src="js/data-store.js?v=20261205-v6"></script>
+  <script src="js/i18n.js?v=20261205-v7"></script>
+  <script src="js/data-store.js?v=20261205-v7"></script>
   <script src="js/kisan-map.js?v=20261205-v6"></script>
 
   <script>
@@ -1160,7 +1163,7 @@
           badge.style.background = '#FEE2E2';
           badge.style.borderColor = '#FCA5A5';
           badge.style.color = '#991B1B';
-          badge.innerHTML = `<span style="width:6px;height:6px;border-radius:50%;background:#DC2626;"></span>${i18n.t('backend_offline_banner')}`;
+          badge.innerHTML = `<span style="width:6px;height:6px;border-radius:50%;background:#DC2626;"></span>${i18n.t('offline_cache_badge')}`;
         } else if (isSample) {
           badge.style.background = '#FEF3C7';
           badge.style.borderColor = '#FCD34D';
@@ -1171,6 +1174,28 @@
           badge.style.borderColor = '#86EFAC';
           badge.style.color = '#166534';
           badge.innerHTML = `<span style="width:6px;height:6px;border-radius:50%;background:#16A34A;"></span>${i18n.t('live_mode_badge')} (${i18n.t('role_switcher_locked')})`;
+        }
+      }
+      const bannerEl = document.getElementById('offlineCacheBanner');
+      if (bannerEl) {
+        if (!ds.isLiveConnected) {
+          bannerEl.innerHTML = `
+            <div style="margin: 14px 28px 0; padding: 14px 18px; border-radius: 12px; background: #FEF2F2; border: 1px solid #FECACA; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
+              <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 240px;">
+                <span style="width: 10px; height: 10px; border-radius: 50%; background: #DC2626; flex-shrink: 0;"></span>
+                <div>
+                  <div style="font-size: 12.5px; font-weight: 800; color: #991B1B;">${i18n.t('offline_cache_badge')}</div>
+                  <div style="font-size: 12px; color: #7F1D1D; margin-top: 2px;">${i18n.t('offline_warning_desc', { url: ds.getApiBaseUrl() })}</div>
+                </div>
+              </div>
+              <div style="display: flex; gap: 8px; flex-shrink: 0;">
+                <button class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; border-color: #FCA5A5; color: #991B1B; background: #FFFFFF;" onclick="navigateTo('#/admin/settings')">${i18n.t('configure_backend_btn')}</button>
+                <button class="btn btn-primary" style="font-size: 12px; padding: 6px 12px; background: #DC2626; border-color: #DC2626;" onclick="refreshData()">${i18n.t('retry_connection_btn')}</button>
+              </div>
+            </div>
+          `;
+        } else {
+          bannerEl.innerHTML = '';
         }
       }
     }
@@ -1249,7 +1274,10 @@
       window.location.hash = dest;
       renderActiveWorkspace(dest);
       initRoleDropdown();
-      showToast(`Role switched: ${window.kisanRoleStore.getRoleDef().nameEn}`);
+      const roleObj = window.kisanRoleStore.getRoleDef();
+      const loc = window.kisanI18n.getLocale();
+      const rName = loc === 'ta' ? (roleObj.nameTa || roleObj.nameEn) : (loc === 'hi' ? (roleObj.nameHi || roleObj.nameEn) : roleObj.nameEn);
+      showToast(`${window.kisanI18n.t('role_switched_toast')}: ${rName}`);
     });
 
     // Listen to Language Changes
@@ -1469,9 +1497,9 @@
         <div class="luxury-card" style="padding: 24px 28px; margin-bottom: 22px;">
           <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
             <div>
-              <div class="status-pill ${ds.isProductionRealMode() ? 'status-success' : 'status-warning'}" style="margin-bottom: 8px;">
+              <div class="status-pill ${!ds.isLiveConnected ? 'status-danger' : (ds.isProductionRealMode() ? 'status-success' : 'status-warning')}" style="margin-bottom: 8px;">
                 <span class="status-dot"></span>
-                ${ds.isProductionRealMode() ? t('live_mode_badge') : t('sample_mode_badge')}
+                ${!ds.isLiveConnected ? t('offline_cache_badge') : (ds.isProductionRealMode() ? t('live_mode_badge') : t('sample_mode_badge'))}
               </div>
               <h2 style="font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">
                 ${t('nav_executive')}
@@ -1796,27 +1824,27 @@
           <button class="filter-tab-btn ${activeUserRoleFilter === 'farmer' ? 'active' : ''}" onclick="setUserRoleFilter('farmer')">${t('user_role_farmer')} (${allUsers.filter(u=>u.role==='farmer').length})</button>
           <button class="filter-tab-btn ${activeUserRoleFilter === 'buyer' ? 'active' : ''}" onclick="setUserRoleFilter('buyer')">${t('user_role_buyer')} (${allUsers.filter(u=>u.role==='buyer').length})</button>
           <button class="filter-tab-btn ${activeUserRoleFilter === 'partner' ? 'active' : ''}" onclick="setUserRoleFilter('partner')">${t('user_role_partner')} (${allUsers.filter(u=>u.role==='partner').length})</button>
-          <button class="filter-tab-btn ${activeUserRoleFilter === 'staff' ? 'active' : ''}" onclick="setUserRoleFilter('staff')">HQ Staff (${allUsers.filter(u=>u.role==='staff').length})</button>
+          <button class="filter-tab-btn ${activeUserRoleFilter === 'staff' ? 'active' : ''}" onclick="setUserRoleFilter('staff')">${t('hq_staff_label')} (${allUsers.filter(u=>u.role==='staff').length})</button>
         </div>
 
         <div class="search-filter-row">
           <div class="search-box-wrap">
-            <input type="text" placeholder="Search by name, UID, phone..." value="${userSearchQuery}" oninput="setUserSearchQuery(this.value)" />
+            <input type="text" placeholder="${t('search_users_placeholder')}" value="${userSearchQuery}" oninput="setUserSearchQuery(this.value)" />
           </div>
-          <span style="font-size: 12.5px; color: var(--text-secondary);">Showing <b>${filtered.length}</b> records</span>
+          <span style="font-size: 12.5px; color: var(--text-secondary);">${window.kisanI18n.t('showing_records', { count: filtered.length })}</span>
         </div>
 
         <div class="table-wrap">
           <table class="kisan-data-table">
             <thead>
               <tr>
-                <th>User &amp; UID</th>
-                <th>Role Category</th>
-                <th>Location / District</th>
-                <th>Submitted Documents</th>
-                <th>Trust Score</th>
-                <th>KYC Status</th>
-                <th style="text-align: right;">Action</th>
+                <th>${t('col_user_uid')}</th>
+                <th>${t('col_role_cat')}</th>
+                <th>${t('col_location')}</th>
+                <th>${t('col_docs')}</th>
+                <th>${t('col_trust_score')}</th>
+                <th>${t('col_kyc_status')}</th>
+                <th style="text-align: right;">${t('col_actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -1826,13 +1854,13 @@
                     <div style="font-weight: 700; color: var(--text-primary);">${u.name}</div>
                     <div style="font-size: 11px; color: var(--text-secondary); font-family: var(--font-mono);">${u.uid} • ${u.phone}</div>
                   </td>
-                  <td><span class="status-pill status-neutral">${u.role.toUpperCase()}</span></td>
+                  <td><span class="status-pill status-neutral">${u.role === 'staff' ? t('hq_staff_label') : window.kisanI18n.translateUserRole(u.role)}</span></td>
                   <td>${u.location || u.district || 'Coimbatore'}</td>
                   <td>${(u.docs || []).map(d => `<span class="status-pill status-neutral" style="margin-right: 4px; font-size: 10px;">${d}</span>`).join('')}</td>
                   <td class="tabular-numbers"><b>${u.rating || 4.8}</b> / 5.0 (${u.trust || 95}%)</td>
-                  <td><span class="status-pill ${u.kycStatus === 'approved' ? 'status-success' : 'status-warning'}"><span class="status-dot"></span>${(u.kycStatus || 'APPROVED').toUpperCase()}</span></td>
+                  <td><span class="status-pill ${u.kycStatus === 'approved' ? 'status-success' : 'status-warning'}"><span class="status-dot"></span>${window.kisanI18n.translateStatus(u.rawKycStatus || u.kycStatus)}</span></td>
                   <td style="text-align: right;">
-                    <button class="btn btn-secondary" style="padding: 4px 10px; font-size: 12px;" onclick="openKycDrawer('${u.uid}')">Inspect KYC</button>
+                    <button class="btn btn-secondary" style="padding: 4px 10px; font-size: 12px;" onclick="openKycDrawer('${u.uid}')">${t('inspect_kyc_btn')}</button>
                   </td>
                 </tr>
               `).join('')}
@@ -2977,32 +3005,32 @@
       if (user.email) profileRows.push(['Email', user.email]);
 
       if (user.role === 'farmer') {
-        profileRows.push(['Farm Name', user.farmName || '-']);
-        profileRows.push(['Farm Size', `${user.farmSizeAcres || user.acres || 0} ${user.landUnit || 'acres'}`]);
-        if (user.cropsGrown) profileRows.push(['Crops Grown', user.cropsGrown]);
+        profileRows.push([t('lbl_farm_name'), user.farmName || '-']);
+        profileRows.push([t('lbl_farm_size'), `${user.farmSizeAcres || user.acres || 0} ${user.landUnit || 'acres'}`]);
+        if (user.cropsGrown) profileRows.push([t('lbl_crops'), user.cropsGrown]);
       } else if (user.role === 'buyer') {
-        profileRows.push(['Business Name', user.businessName || '-']);
+        profileRows.push([t('lbl_business_name'), user.businessName || '-']);
         const buyerTypeDisp = (user.buyerType === 'other' && user.buyerTypeOther)
           ? `Other: ${user.buyerTypeOther}`
           : (user.buyerType || '-');
-        profileRows.push(['Buyer Type', buyerTypeDisp]);
-        if (user.businessRegNo) profileRows.push(['License / Reg No', user.businessRegNo]);
+        profileRows.push([t('lbl_buyer_type'), buyerTypeDisp]);
+        if (user.businessRegNo) profileRows.push([t('lbl_reg_no'), user.businessRegNo]);
         if (user.gstin) profileRows.push(['GSTIN', user.gstin]);
       } else if (user.role === 'partner' || user.role === 'delivery_partner') {
         const vehDisp = ((user.vehicleCategory === 'other' || user.vehicleType === 'Other') && user.vehicleTypeOther)
           ? `Other (${user.vehicleTypeOther})`
           : (user.vehicleType || '-');
-        profileRows.push(['Vehicle Type', vehDisp]);
-        if (user.vehicleCategory) profileRows.push(['Vehicle Category', user.vehicleCategory]);
-        if (user.vehicleSpecs) profileRows.push(['Vehicle Make/Model', user.vehicleSpecs]);
+        profileRows.push([t('lbl_vehicle_type'), vehDisp]);
+        if (user.vehicleCategory) profileRows.push([t('lbl_vehicle_category'), user.vehicleCategory]);
+        if (user.vehicleSpecs) profileRows.push(['Make / Model', user.vehicleSpecs]);
         if (user.capacityKg) profileRows.push(['Capacity', `${user.capacityKg} kg${user.hasColdChain ? ' (Cold-Chain)' : ''}`]);
-        profileRows.push(['Plate Number', user.vehiclePlate || '-']);
-        profileRows.push(['Driving Licence', user.drivingLicence || '-']);
-        if (user.rcNumber) profileRows.push(['RC Number', user.rcNumber]);
-        if (user.insurance) profileRows.push(['Insurance', user.insurance]);
-        if (user.permitNumber) profileRows.push(['Permit Number', user.permitNumber]);
-        if (user.availabilityHours) profileRows.push(['Availability', user.availabilityHours]);
-        profileRows.push(['Support Call Log', `${user.supportCallStatus || 'PENDING'}${user.supportCallRating ? ' (' + user.supportCallRating + '/5)' : ''}`]);
+        profileRows.push([t('lbl_plate_number'), user.vehiclePlate || '-']);
+        profileRows.push([t('lbl_driving_licence'), user.drivingLicence || '-']);
+        if (user.rcNumber) profileRows.push([t('lbl_rc_number'), user.rcNumber]);
+        if (user.insurance) profileRows.push([t('lbl_insurance'), user.insurance]);
+        if (user.permitNumber) profileRows.push([t('lbl_permit_number'), user.permitNumber]);
+        if (user.availabilityHours) profileRows.push([t('lbl_availability'), user.availabilityHours]);
+        profileRows.push([t('lbl_support_call_log'), `${user.supportCallStatus || 'PENDING'}${user.supportCallRating ? ' (' + user.supportCallRating + '/5)' : ''}`]);
       }
 
       const docsList = Array.isArray(user.documents) ? user.documents : [];
@@ -3701,6 +3729,8 @@
       setTxt('lblViewingAs', t('viewing_as'));
       setTxt('btnRefreshData', t('refresh_data'));
       setTxt('btnResetDemo', t('reset_demo_btn'));
+      const gSearch = document.getElementById('globalSearchInput');
+      if (gSearch) gSearch.placeholder = t('search_placeholder');
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
       setTxt('btnThemeToggle', isDark ? t('theme_light') : t('theme_dark'));
       const authTitle = document.querySelector('#authScreen h2');
@@ -3713,12 +3743,23 @@
     }
 
     async function refreshData() {
-      showToast("Syncing live records from shared backend...");
+      const t = (k) => window.kisanI18n.t(k);
+      showToast(t('syncing_toast'));
+      const view = document.getElementById('workspaceView');
+      if (view) {
+        view.innerHTML = `
+          <div class="luxury-card" style="padding: 28px; margin-bottom: 18px;">
+            <div style="font-size: 13px; font-weight: 700; color: var(--text-secondary);">${t('loading_data')}</div>
+            <div style="margin-top: 14px; height: 14px; width: 45%; background: var(--bg-surface-subtle); border-radius: 6px;"></div>
+            <div style="margin-top: 10px; height: 12px; width: 70%; background: var(--bg-surface-subtle); border-radius: 6px;"></div>
+          </div>
+        `;
+      }
       const ok = await window.kisanDataStore.syncWithBackend();
       _updateModeBanner();
       renderActiveWorkspace();
       initRoleDropdown();
-      showToast(ok ? "Synced with authoritative backend." : "Backend unreachable; showing cached sample view.");
+      showToast(ok ? t('sync_ok_toast') : t('sync_fail_toast'));
     }
 
     function showToast(msg) {

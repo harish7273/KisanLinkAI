@@ -4,10 +4,11 @@ import 'package:sem7_project/services/offline_explore_store.dart';
 
 void main() {
   group('Cloud Config & Offline Explore Store Tests', () {
-    test('ApiConfig prioritizes cloud HTTPS URLs with zero localhost defaults', () {
+    test('ApiConfig prioritizes single canonical cloud HTTPS URL with zero localhost defaults', () {
       ApiConfig.customBackendUrl = null;
       final urls = ApiConfig.candidateBackendUrls;
       expect(urls.first, 'https://kisanlinkai-backend.onrender.com');
+      expect(urls.contains('https://kisanai-cloud-api.onrender.com'), isFalse);
       expect(urls.any((u) => u.contains('localhost') || u.contains('127.0.0.1') || u.contains('10.0.2.2')), isFalse);
     });
 

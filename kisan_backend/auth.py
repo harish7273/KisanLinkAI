@@ -380,53 +380,56 @@ def _dispatch_sms_otp(phone: str, otp_code: str) -> Tuple[bool, str]:
     if provider == "none":
         return False, "SMS_PROVIDER is not configured."
 
-    if provider == "fast2sms":
-        if not config.SMS_API_KEY:
-            return False, "SMS_API_KEY missing for Fast2SMS."
-        req = urllib.request.Request(
-            "https://www.fast2sms.com/dev/bulkV2",
-            data=json.dumps({
-                "route": "dlt" if config.SMS_DLT_TEMPLATE_ID else "otp",
-                "variables_values": otp_code,
-                "numbers": phone.replace("+91", "").replace("+", ""),
-            }).encode("utf-8"),
-            headers={
-                "authorization": config.SMS_API_KEY,
-                "Content-Type": "application/json",
-            },
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            if 200 <= resp.status < 300:
-                return True, "SENT_FAST2SMS"
-        return False, "Fast2SMS gateway rejected request."
+    try:
+        if provider == "fast2sms":
+            if not config.SMS_API_KEY:
+                return False, "SMS_API_KEY missing for Fast2SMS."
+            req = urllib.request.Request(
+                "https://www.fast2sms.com/dev/bulkV2",
+                data=json.dumps({
+                    "route": "dlt" if config.SMS_DLT_TEMPLATE_ID else "otp",
+                    "variables_values": otp_code,
+                    "numbers": phone.replace("+91", "").replace("+", ""),
+                }).encode("utf-8"),
+                headers={
+                    "authorization": config.SMS_API_KEY,
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                if 200 <= resp.status < 300:
+                    return True, "SENT_FAST2SMS"
+            return False, "Fast2SMS gateway rejected request."
 
-    if provider == "msg91":
-        if not config.SMS_API_KEY:
-            return False, "SMS_API_KEY missing for MSG91."
-        url = (
-            f"https://control.msg91.com/api/v5/otp?"
-            f"mobile={urllib.parse.quote(phone.replace('+', ''))}&otp={otp_code}"
-        )
-        if config.SMS_DLT_TEMPLATE_ID:
-            url += f"&template_id={urllib.parse.quote(config.SMS_DLT_TEMPLATE_ID)}"
-        req = urllib.request.Request(url, headers={"authkey": config.SMS_API_KEY}, method="POST")
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            if 200 <= resp.status < 300:
-                return True, "SENT_MSG91"
-        return False, "MSG91 gateway rejected request."
+        if provider == "msg91":
+            if not config.SMS_API_KEY:
+                return False, "SMS_API_KEY missing for MSG91."
+            url = (
+                f"https://control.msg91.com/api/v5/otp?"
+                f"mobile={urllib.parse.quote(phone.replace('+', ''))}&otp={otp_code}"
+            )
+            if config.SMS_DLT_TEMPLATE_ID:
+                url += f"&template_id={urllib.parse.quote(config.SMS_DLT_TEMPLATE_ID)}"
+            req = urllib.request.Request(url, headers={"authkey": config.SMS_API_KEY}, method="POST")
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                if 200 <= resp.status < 300:
+                    return True, "SENT_MSG91"
+            return False, "MSG91 gateway rejected request."
 
-    if provider == "webhook" and config.SMS_WEBHOOK_URL:
-        req = urllib.request.Request(
-            config.SMS_WEBHOOK_URL,
-            data=json.dumps({"phone": phone, "otp": otp_code, "sender_id": config.SMS_SENDER_ID}).encode("utf-8"),
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {config.SMS_API_KEY}"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            if 200 <= resp.status < 300:
-                return True, "SENT_WEBHOOK"
-        return False, "SMS webhook failed."
+        if provider == "webhook" and config.SMS_WEBHOOK_URL:
+            req = urllib.request.Request(
+                config.SMS_WEBHOOK_URL,
+                data=json.dumps({"phone": phone, "otp": otp_code, "sender_id": config.SMS_SENDER_ID}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {config.SMS_API_KEY}"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                if 200 <= resp.status < 300:
+                    return True, "SENT_WEBHOOK"
+            return False, "SMS webhook failed."
+    except Exception as exc:
+        return False, f"SMS gateway error: {exc}"
 
     return False, f"Unsupported or incomplete SMS provider: {provider}"
 
@@ -629,6 +632,7 @@ class MobileRegisterRequest(BaseModel):
     selfie_ref: Optional[str] = None
     consent_given: bool = True
     otp_code: Optional[str] = None
+    otp_verification_token: Optional[str] = None
     verification_stage: Optional[str] = None
 
 
@@ -690,9 +694,30 @@ def register_mobile_user(req: MobileRegisterRequest):
         if existing:
             raise HTTPException(status_code=409, detail="An account with this phone number is already registered.")
 
-        # Determine phone verification state honestly (never fake in real mode)
+        # Determine phone verification state honestly (never fake verified status)
         phone_verified_flag = 0
-        if req.otp_code:
+        phone_verification_method = "unverified"
+        if req.otp_verification_token:
+            tok_ok, tok_payload = verify_jwt(req.otp_verification_token.strip())
+            if (
+                not tok_ok
+                or not tok_payload
+                or tok_payload.get("purpose") != "register_phone_verify"
+                or tok_payload.get("phone") != clean_phone
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Phone OTP verification expired or does not match phone number. Please verify OTP again."
+                )
+            tok_method = str(tok_payload.get("method") or "sms").lower()
+            if DATA_MODE == "real" and tok_method != "sms":
+                raise HTTPException(
+                    status_code=400,
+                    detail="Demo OTP tokens cannot be used in real production mode."
+                )
+            phone_verified_flag = 1
+            phone_verification_method = tok_method
+        elif req.otp_code:
             otp_str = req.otp_code.strip()
             if DATA_MODE == "real":
                 if otp_str in ["123456", "4821", "1923"]:
@@ -703,13 +728,23 @@ def register_mobile_user(req: MobileRegisterRequest):
                     (clean_phone,)
                 )
                 rec = cursor.fetchone()
-                if not rec or datetime.now(timezone.utc).isoformat() > rec["expires_at"] or rec["otp_hash"] != provided_hash:
-                    raise HTTPException(status_code=400, detail="Invalid or expired OTP code.")
+                if not rec:
+                    raise HTTPException(status_code=400, detail="No active OTP found. Please request a new OTP.")
+                if rec["attempts"] >= 5:
+                    raise HTTPException(status_code=429, detail="Maximum OTP attempts exceeded. Request a new OTP.")
+                if datetime.now(timezone.utc).isoformat() > rec["expires_at"]:
+                    raise HTTPException(status_code=400, detail="OTP has expired. Please request a new OTP.")
+                if rec["otp_hash"] != provided_hash:
+                    cursor.execute("UPDATE otp_records SET attempts = attempts + 1 WHERE id = ?;", (rec["id"],))
+                    conn.commit()
+                    raise HTTPException(status_code=400, detail="Invalid OTP code.")
                 cursor.execute("UPDATE otp_records SET consumed = 1 WHERE id = ?;", (rec["id"],))
                 phone_verified_flag = 1
+                phone_verification_method = "sms"
             else:
                 if otp_str in ["123456", "4821", "1923"]:
                     phone_verified_flag = 1
+                    phone_verification_method = "demo_otp"
                 else:
                     provided_hash = hashlib.sha256(f"{clean_phone}:{otp_str}".encode("utf-8")).hexdigest()
                     cursor.execute(
@@ -721,12 +756,15 @@ def register_mobile_user(req: MobileRegisterRequest):
                         raise HTTPException(status_code=400, detail="Invalid OTP code.")
                     cursor.execute("UPDATE otp_records SET consumed = 1 WHERE id = ?;", (rec["id"],))
                     phone_verified_flag = 1
-        elif req.verification_stage == "OTP_PENDING":
-            phone_verified_flag = 0
-        elif DATA_MODE == "sample" and req.verification_stage != "OTP_PENDING":
-            phone_verified_flag = 1
+                    phone_verification_method = "demo_otp"
 
         req_stage = (req.verification_stage or "").strip().upper()
+        if DATA_MODE == "real" and not phone_verified_flag and req_stage not in ("DRAFT", "OTP_PENDING"):
+            raise HTTPException(
+                status_code=400,
+                detail="PHONE_OTP_REQUIRED: Phone verification via SMS OTP is mandatory before creating an account."
+            )
+
         if req_stage in VALID_KYC_STATES and req_stage != "APPROVED":
             if DATA_MODE == "real" and not phone_verified_flag and req_stage not in ("DRAFT", "OTP_PENDING"):
                 initial_kyc_status = "OTP_PENDING"
@@ -847,7 +885,7 @@ def register_mobile_user(req: MobileRegisterRequest):
 
         record_audit_log(
             cursor, "USER_REGISTERED", uid, req.role, f"users/{uid}",
-            f"Registered {req.role} '{req.name.strip()}' ({initial_kyc_status}, ref={app_ref})"
+            f"Registered {req.role} '{req.name.strip()}' ({initial_kyc_status}, phone={phone_verification_method}, ref={app_ref})"
         )
         record_notification(
             cursor, uid, req.role,
@@ -871,6 +909,8 @@ def register_mobile_user(req: MobileRegisterRequest):
         "status": "success",
         "token": token,
         "application_ref": app_ref,
+        "phone_verified": bool(phone_verified_flag),
+        "phone_verification_method": phone_verification_method,
         "user": user,
         "data_mode": DATA_MODE,
         "demo_open": DEMO_OPEN

@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../services/kisan_api_service.dart';
 import '../services/language_service.dart';
 import '../widgets/language_switch_button.dart';
+import '../widgets/registration_widgets.dart';
 import 'verification_status_screen.dart';
 
 class FarmerRegisterScreen extends StatefulWidget {
@@ -69,8 +70,9 @@ class _FarmerRegisterScreenState
   String selectedLandUnit = "acres";
   String selectedIrrigation = "Borewell";
   bool consentGiven = false;
-  bool sendingOtp = false;
-  String? devOtpHint;
+  String? otpVerificationToken;
+  String? phoneVerificationMethod;
+  bool gpsFallbackUsed = false;
 
   // ============================================================
   // FORM
@@ -185,26 +187,6 @@ class _FarmerRegisterScreenState
     super.dispose();
   }
 
-  Future<void> _sendFarmerOtp() async {
-    final phone = phoneController.text.trim();
-    if (phone.length < 10) {
-      _showMessage(tr('enter_valid_phone'), isError: true);
-      return;
-    }
-    setState(() => sendingOtp = true);
-    try {
-      final res = await KisanApiService.instance.sendOtp(phone: phone, role: 'farmer');
-      if (mounted) {
-        setState(() => devOtpHint = res['dev_otp']?.toString());
-        _showMessage(tr('otp_sent_msg'), isError: false);
-      }
-    } catch (e) {
-      _showMessage(e.toString(), isError: true);
-    } finally {
-      if (mounted) setState(() => sendingOtp = false);
-    }
-  }
-
   Future<bool?> _showFarmerReviewModal() {
     return showDialog<bool>(
       context: context,
@@ -224,6 +206,14 @@ class _FarmerRegisterScreenState
             _reviewLine(tr('farm_name'), farmNameController.text.trim().isEmpty ? "${nameController.text.trim()} Farm" : farmNameController.text.trim()),
             _reviewLine(tr('farm_size_acres'), "${farmSizeController.text.trim()} $selectedLandUnit ($selectedIrrigation)"),
             _reviewLine(tr('crops_grown'), selectedCrop ?? "-"),
+            _reviewLine(
+              tr('reg_success_phone_label'),
+              phoneVerificationMethod == 'sms'
+                  ? tr('phone_verified_sms_badge')
+                  : (phoneVerificationMethod == 'demo_otp'
+                      ? tr('phone_verified_demo_badge')
+                      : tr('phone_otp_pending_badge')),
+            ),
             const SizedBox(height: 8),
             Text(
               tr('verification_pending_notice'),
@@ -272,6 +262,7 @@ class _FarmerRegisterScreenState
           setState(() {
             farmLat = pos.latitude;
             farmLng = pos.longitude;
+            gpsFallbackUsed = false;
           });
           _showMessage(
             "Farm GPS pinned (${farmLat!.toStringAsFixed(4)}, ${farmLng!.toStringAsFixed(4)})",
@@ -280,16 +271,26 @@ class _FarmerRegisterScreenState
           return;
         }
       }
-    } catch (_) {}
-    // Fallback to district anchor if GPS unavailable in emulator/indoor test
-    if (mounted) {
-      setState(() {
-        farmLat = 10.5830;
-        farmLng = 77.2470;
-      });
-      _showMessage("Using Coimbatore/Udumalpet farm GPS coordinates", isError: false);
+      if (mounted) {
+        setState(() {
+          farmLat = 10.5830;
+          farmLng = 77.2470;
+          gpsFallbackUsed = true;
+        });
+        _showMessage("GPS unavailable — using district center fallback coordinates", isError: false);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          farmLat = 10.5830;
+          farmLng = 77.2470;
+          gpsFallbackUsed = true;
+        });
+        _showMessage("GPS unavailable — using district center fallback coordinates", isError: false);
+      }
+    } finally {
+      if (mounted) setState(() => capturingGps = false);
     }
-    if (mounted) setState(() => capturingGps = false);
   }
 
   Future<void> _pickPattaPhoto() async {
@@ -303,11 +304,7 @@ class _FarmerRegisterScreenState
         _showMessage("Attached document: ${picked.name}", isError: false);
       }
     } catch (_) {
-      if (mounted && pattaRefController.text.trim().isEmpty) {
-        setState(() {
-          pattaRefController.text = "land_patta_verified_doc.jpg";
-        });
-      }
+      _showMessage("Could not open gallery/camera. Enter Land Patta ref manually.", isError: true);
     }
   }
 
@@ -339,9 +336,20 @@ class _FarmerRegisterScreenState
       return;
     }
 
+    if (KisanApiService.instance.isRealMode &&
+        (otpVerificationToken == null || otpVerificationToken!.isEmpty) &&
+        otpController.text.trim().isEmpty) {
+      _showMessage(tr('otp_required_real_mode_error'), isError: true);
+      return;
+    }
+
     final confirmed = await _showFarmerReviewModal();
     if (confirmed != true) return;
 
+    await _submitFarmerToBackend();
+  }
+
+  Future<void> _submitFarmerToBackend() async {
     final String name =
         nameController.text.trim();
 
@@ -383,7 +391,7 @@ class _FarmerRegisterScreenState
         },
       ];
 
-      await KisanApiService.instance.registerUser(
+      final regRes = await KisanApiService.instance.registerUser(
         name: name,
         phone: mobile,
         password: password,
@@ -411,6 +419,7 @@ class _FarmerRegisterScreenState
         documents: docs,
         consentGiven: consentGiven,
         otpCode: otpController.text.trim().isNotEmpty ? otpController.text.trim() : null,
+        otpVerificationToken: otpVerificationToken,
       );
 
       if (!mounted) return;
@@ -419,13 +428,10 @@ class _FarmerRegisterScreenState
         isLoading = false;
       });
 
-      _showMessage(
-        tr('farmer_registered_pending_msg'),
-        isError: false,
-      );
-
-      await Future.delayed(
-        const Duration(milliseconds: 350),
+      await showRegistrationSuccessDialog(
+        context,
+        response: regRes,
+        accentColor: brightGreen,
       );
 
       if (!mounted) return;
@@ -438,7 +444,14 @@ class _FarmerRegisterScreenState
       setState(() {
         isLoading = false;
       });
-      _showMessage(e.message, isError: true);
+      if (e.isGatewayOrUnreachable) {
+        final shouldRetry = await showBackendUnreachableDialog(context, detail: e.message);
+        if (shouldRetry && mounted) {
+          await _submitFarmerToBackend();
+        }
+      } else {
+        _showMessage(e.message, isError: true);
+      }
     } catch (e) {
       if (!mounted) return;
 
@@ -447,7 +460,7 @@ class _FarmerRegisterScreenState
       });
 
       _showMessage(
-        "Unable to register with KisanAI backend. Please check connection.",
+        tr('registration_failed_retry'),
         isError: true,
       );
     }
@@ -1058,7 +1071,7 @@ class _FarmerRegisterScreenState
 
           _buildTextField(
             controller: idLast4Controller,
-            label: "ID Last 4 Digits (KYC)",
+            label: "ID Last 4 Digits (KYC) *",
             hint: "e.g. 4821",
             icon: Icons.badge_outlined,
             keyboardType: TextInputType.number,
@@ -1074,7 +1087,7 @@ class _FarmerRegisterScreenState
 
           _buildTextField(
             controller: pattaRefController,
-            label: "Land Patta / Farm Photo Reference",
+            label: "Land Patta / Farm Photo Ref (Optional)",
             hint: "Tap attach or enter document ref",
             icon: Icons.description_outlined,
           ),
@@ -1102,7 +1115,9 @@ class _FarmerRegisterScreenState
                   icon: const Icon(Icons.my_location_rounded, color: brightGreen, size: 16),
                   label: Text(
                     farmLat != null
-                        ? "GPS: ${farmLat!.toStringAsFixed(2)},${farmLng!.toStringAsFixed(2)}"
+                        ? (gpsFallbackUsed
+                            ? "Area: ${farmLat!.toStringAsFixed(2)},${farmLng!.toStringAsFixed(2)}"
+                            : "GPS: ${farmLat!.toStringAsFixed(2)},${farmLng!.toStringAsFixed(2)}")
                         : (capturingGps ? "Pinning..." : "Pin Farm GPS"),
                     style: GoogleFonts.poppins(color: brightGreen, fontSize: 10.5),
                   ),
@@ -1126,50 +1141,21 @@ class _FarmerRegisterScreenState
 
           const SizedBox(height: 12),
 
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: inputColor,
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: borderColor),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr('optional_otp_verification'),
-                  style: GoogleFonts.poppins(color: secondaryText, fontSize: 11),
-                ),
-                if (devOtpHint != null)
-                  Text(
-                    'Dev/Sample OTP: $devOtpHint',
-                    style: const TextStyle(color: brightGreen, fontSize: 11.5),
-                  ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildTextField(
-                        controller: otpController,
-                        label: tr('enter_otp'),
-                        hint: "6 digits",
-                        icon: Icons.sms_outlined,
-                        keyboardType: TextInputType.number,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: sendingOtp ? null : _sendFarmerOtp,
-                      style: OutlinedButton.styleFrom(side: const BorderSide(color: brightGreen)),
-                      child: Text(
-                        sendingOtp ? '...' : tr('send_otp'),
-                        style: const TextStyle(color: brightGreen, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+          RegistrationOtpBox(
+            phoneController: phoneController,
+            otpController: otpController,
+            role: 'farmer',
+            accentColor: brightGreen,
+            surfaceColor: inputColor,
+            borderColor: borderColor,
+            onVerificationChanged: (token, method) {
+              setState(() {
+                otpVerificationToken = token;
+                phoneVerificationMethod = method;
+              });
+            },
+            onFeedback: (msg, {required bool isError}) =>
+                _showMessage(msg, isError: isError),
           ),
 
           const SizedBox(height: 8),

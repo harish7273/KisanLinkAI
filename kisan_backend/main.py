@@ -98,13 +98,37 @@ async def broadcast_event(event_type: str, data: Dict[str, Any]):
 # HEALTH & VERSION
 # ============================================================
 
+@app.get("/")
+def root_service_info():
+    return {
+        "service": "KisanAI Unified Cloud API",
+        "brand": "KisanAI",
+        "status": "healthy",
+        "app_env": APP_ENV,
+        "data_mode": DATA_MODE,
+        "demo_open": DEMO_OPEN,
+        "health_url": "/health",
+        "docs_url": "/docs",
+        "timestamp": datetime.now(timezone.utc).isoformat()
+    }
+
 @app.get("/health")
 def health_check():
+    db_ready = False
+    try:
+        with db_session() as conn:
+            conn.execute("SELECT 1;").fetchone()
+            db_ready = True
+    except Exception:
+        db_ready = False
     return {
-        "status": "healthy",
+        "status": "healthy" if db_ready else "degraded",
+        "db_ready": db_ready,
         "app_env": APP_ENV,
         "demo_open": DEMO_OPEN,
         "data_mode": DATA_MODE,
+        "sms_provider": SMS_PROVIDER,
+        "sms_configured": bool(SMS_PROVIDER and SMS_PROVIDER.lower() != "none"),
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "brand": "KisanAI"
     }
@@ -171,8 +195,86 @@ async def send_otp(req: OtpRequest):
         "status": "success",
         "message": f"OTP sent to {clean_phone}",
         "provider_status": provider_status,
+        "data_mode": DATA_MODE,
         "expires_in_seconds": 300,
-        "demo_hint": "In sample mode, OTP 123456 (or generated demo code) is accepted." if DATA_MODE == "sample" else None
+        "dev_otp": otp_code if DATA_MODE == "sample" else None,
+        "demo_hint": "In demo/sample mode, OTP 123456 (or generated demo code) is accepted." if DATA_MODE == "sample" else None
+    }
+
+
+@app.post("/api/v1/auth/otp/check")
+async def check_registration_otp(req: OtpVerifyRequest):
+    """Verify phone OTP for registration without creating a premature user row."""
+    if req.role not in ["farmer", "buyer", "delivery_partner"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid role. Mobile OTP is restricted to farmer, buyer, and delivery_partner."
+        )
+
+    clean_phone = normalize_phone(req.phone)
+    otp_str = (req.otp or "").strip()
+    if len(otp_str) < 4:
+        raise HTTPException(status_code=400, detail="Please enter the verification OTP code.")
+
+    provided_hash = hashlib.sha256(f"{clean_phone}:{otp_str}".encode("utf-8")).hexdigest()
+    verification_method = "sms"
+
+    if DATA_MODE == "real":
+        if otp_str in ["123456", "4821", "1923"]:
+            raise HTTPException(status_code=400, detail="Demo OTP codes are disabled in real production mode.")
+        with db_session() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT * FROM otp_records
+                WHERE phone = ? AND consumed = 0
+                ORDER BY created_at DESC LIMIT 1;
+            """, (clean_phone,))
+            rec = cursor.fetchone()
+            if not rec:
+                raise HTTPException(status_code=400, detail="No active SMS OTP found. Please tap Send OTP first.")
+            if rec["attempts"] >= 5:
+                raise HTTPException(status_code=429, detail="Maximum OTP attempts exceeded. Request a new OTP.")
+            if datetime.now(timezone.utc).isoformat() > rec["expires_at"]:
+                raise HTTPException(status_code=400, detail="OTP has expired. Please request a new OTP.")
+            if rec["otp_hash"] != provided_hash:
+                cursor.execute("UPDATE otp_records SET attempts = attempts + 1 WHERE id = ?;", (rec["id"],))
+                conn.commit()
+                raise HTTPException(status_code=400, detail="Invalid OTP code.")
+            cursor.execute("UPDATE otp_records SET consumed = 1 WHERE id = ?;", (rec["id"],))
+        verification_method = "sms"
+    else:
+        is_demo_otp = otp_str in ["123456", "4821", "1923"]
+        if not is_demo_otp:
+            with db_session() as conn:
+                cursor = conn.cursor()
+                cursor.execute("""
+                    SELECT * FROM otp_records
+                    WHERE phone = ? AND consumed = 0
+                    ORDER BY created_at DESC LIMIT 1;
+                """, (clean_phone,))
+                rec = cursor.fetchone()
+                if not rec:
+                    raise HTTPException(status_code=400, detail="Invalid OTP code. Tap Send OTP or use demo test code 123456.")
+                if rec["otp_hash"] != provided_hash:
+                    raise HTTPException(status_code=400, detail="Invalid OTP code.")
+                cursor.execute("UPDATE otp_records SET consumed = 1 WHERE id = ?;", (rec["id"],))
+        verification_method = "demo_otp"
+
+    token = create_jwt({
+        "purpose": "register_phone_verify",
+        "phone": clean_phone,
+        "role": req.role,
+        "method": verification_method,
+        "data_mode": DATA_MODE,
+    }, expires_in_seconds=900)
+
+    return {
+        "status": "success",
+        "verified": True,
+        "phone": clean_phone,
+        "verification_method": verification_method,
+        "data_mode": DATA_MODE,
+        "otp_verification_token": token,
     }
 
 

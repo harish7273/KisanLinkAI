@@ -14,11 +14,13 @@ from kisan_backend.seed import seed_database
 from kisan_backend.main import app
 from kisan_backend.integrity import check_integrity
 from kisan_backend.integrity_engine import verify_audit_chain
+from kisan_backend.auth import FAILED_LOGIN_ATTEMPTS
 
 
 class TestUnifiedAppAndDashboardE2E(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        FAILED_LOGIN_ATTEMPTS.clear()
         init_db()
         seed_database()
         cls.client = TestClient(app)
