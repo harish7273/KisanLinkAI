@@ -23,7 +23,12 @@ from .seed import seed_database
 from .integrity import check_integrity
 from .kyc import router as kyc_router
 from .support import router as support_router
-from .auth import router as auth_router, require_staff_auth, create_jwt, normalize_phone, _dispatch_sms_otp, VEHICLE_OPTIONS, VALID_KYC_STATES
+from .auth import (
+    router as auth_router, require_staff_auth, create_jwt, normalize_phone,
+    _dispatch_sms_otp, _default_reviewer_for_role, enrich_user_dict,
+    VEHICLE_OPTIONS, VALID_KYC_STATES
+)
+from .events import event_subscribers, broadcast_event
 from .quality import router as quality_router
 from .delivery_trust import router as delivery_trust_router
 from .integrity_engine import router as integrity_router
@@ -92,20 +97,7 @@ async def add_security_headers(request: Request, call_next):
     response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
-# Realtime pub/sub listeners
-event_subscribers = []
-
-async def broadcast_event(event_type: str, data: Dict[str, Any]):
-    msg = f"event: {event_type}\ndata: {json.dumps(data)}\n\n"
-    dead = []
-    for q in event_subscribers:
-        try:
-            await q.put(msg)
-        except Exception:
-            dead.append(q)
-    for q in dead:
-        if q in event_subscribers:
-            event_subscribers.remove(q)
+# Realtime pub/sub helpers imported cleanly from .events
 
 # ============================================================
 # HEALTH & VERSION
@@ -340,6 +332,7 @@ async def verify_otp(req: OtpVerifyRequest):
                     raise HTTPException(status_code=400, detail="Invalid OTP code.")
                 cursor.execute("UPDATE otp_records SET consumed = 1 WHERE id = ?;", (rec["id"],))
 
+    created_new_user = False
     with db_session() as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT * FROM users WHERE phone = ? OR phone = ?;", (clean_phone, req.phone.strip()))
@@ -347,15 +340,17 @@ async def verify_otp(req: OtpVerifyRequest):
 
         now = datetime.now(timezone.utc).isoformat()
         if not user:
+            created_new_user = True
             uid = f"{req.role[:3]}_{uuid.uuid4().hex[:8]}"
             name = req.name or f"New {req.role.capitalize()}"
             app_ref = f"APP-{req.role[:3].upper()}-{datetime.now(timezone.utc).year}-{uuid.uuid4().hex[:5].upper()}"
+            rev_id, rev_role = _default_reviewer_for_role(req.role)
             cursor.execute("""
                 INSERT INTO users (
                     id, phone, name, email, role, kyc_status, is_verified, phone_verified, is_active,
-                    application_ref, is_sample, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, 'PHONE_VERIFIED', 0, 1, 1, ?, ?, ?, ?);
-            """, (uid, clean_phone, name, f"{uid}@kisanai.app", req.role, app_ref, 1 if DATA_MODE == "sample" else 0, now, now))
+                    application_ref, assigned_reviewer_id, assigned_reviewer_role, is_sample, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, 'PHONE_VERIFIED', 0, 1, 1, ?, ?, ?, ?, ?, ?);
+            """, (uid, clean_phone, name, f"{uid}@kisanai.app", req.role, app_ref, rev_id, rev_role, 1 if DATA_MODE == "sample" else 0, now, now))
 
             if req.role == "farmer":
                 cursor.execute("""
@@ -391,21 +386,24 @@ async def verify_otp(req: OtpVerifyRequest):
             cursor.execute("SELECT * FROM users WHERE id = ?;", (user["id"],))
             user = cursor.fetchone()
 
-        u_dict = dict(user)
-        u_dict.pop("password_hash", None)
-        u_dict.pop("two_factor_secret", None)
-        token = create_jwt({
-            "user_id": u_dict["id"],
-            "role": u_dict["role"],
-            "phone": u_dict["phone"],
-            "name": u_dict["name"]
-        })
-        return {
-            "token": token,
-            "user": u_dict,
-            "demo_open": DEMO_OPEN,
-            "data_mode": DATA_MODE
-        }
+        u_dict = enrich_user_dict(dict(user))
+    await broadcast_event("user_registered" if created_new_user else "kyc_updated", {
+        "user_id": u_dict["id"],
+        "role": u_dict["role"],
+        "status": u_dict.get("kyc_status"),
+    })
+    token = create_jwt({
+        "user_id": u_dict["id"],
+        "role": u_dict["role"],
+        "phone": u_dict["phone"],
+        "name": u_dict["name"]
+    })
+    return {
+        "token": token,
+        "user": u_dict,
+        "demo_open": DEMO_OPEN,
+        "data_mode": DATA_MODE
+    }
 
 @app.get("/api/v1/auth/me")
 def get_current_user(phone: Optional[str] = None, role: Optional[str] = None):
@@ -822,13 +820,14 @@ def get_kyc_queue(
     date_from: Optional[str] = Query(None),
     date_to: Optional[str] = Query(None),
     q: Optional[str] = Query(None),
+    limit: int = Query(500),
     staff: Dict[str, Any] = Depends(require_staff_auth),
 ):
     with db_session() as conn:
         cursor = conn.cursor()
         sql = """
             SELECT u.id, u.name, u.phone, u.email, u.role, u.kyc_status, u.is_verified,
-                   u.phone_verified, u.is_active, u.application_ref, u.assigned_reviewer_id,
+                   u.phone_verified, u.is_active, u.is_sample, u.application_ref, u.assigned_reviewer_id,
                    u.assigned_reviewer_role, u.rejection_reason, u.correction_fields,
                    u.state, u.block_taluk, u.created_at, u.updated_at,
                    fp.farm_name, fp.farm_size_acres, fp.land_unit, fp.crops_grown, fp.district, fp.village, fp.gps_latitude, fp.gps_longitude,
@@ -875,17 +874,17 @@ def get_kyc_queue(
             sql += " AND (lower(u.name) LIKE lower(?) OR lower(u.id) LIKE lower(?) OR u.phone LIKE ? OR lower(coalesce(u.application_ref, '')) LIKE lower(?))"
             params.extend([like, like, like, like])
         sql += """
-            ORDER BY CASE
-                WHEN u.kyc_status = 'PENDING_VERIFICATION' THEN 0
-                WHEN u.kyc_status = 'UNDER_REVIEW' THEN 1
-                WHEN u.kyc_status IN ('CORRECTION_REQUIRED', 'NEEDS_INFO') THEN 2
-                WHEN u.kyc_status IN ('PHONE_VERIFIED', 'OTP_PENDING', 'DRAFT', 'REGISTERED', 'DOCS_SUBMITTED') THEN 3
-                WHEN u.kyc_status = 'APPROVED' THEN 4
-                ELSE 5
-            END, u.created_at DESC;
+            ORDER BY u.is_sample ASC, CASE
+                WHEN u.kyc_status IN ('PENDING_VERIFICATION', 'UNDER_REVIEW') THEN 0
+                WHEN u.kyc_status IN ('CORRECTION_REQUIRED', 'NEEDS_INFO') THEN 1
+                WHEN u.kyc_status IN ('PHONE_VERIFIED', 'OTP_PENDING', 'DRAFT', 'REGISTERED', 'DOCS_SUBMITTED') THEN 2
+                WHEN u.kyc_status = 'APPROVED' THEN 3
+                ELSE 4
+            END, u.created_at DESC LIMIT ?;
         """
+        params.append(limit)
         cursor.execute(sql, params)
-        rows = [dict(r) for r in cursor.fetchall()]
+        rows = [enrich_user_dict(dict(r)) for r in cursor.fetchall()]
         for r in rows:
             cursor.execute("SELECT id, doc_type, masked_number, file_ref, status, uploaded_at FROM verification_documents WHERE user_id = ?;", (r["id"],))
             r["documents"] = [dict(d) for d in cursor.fetchall()]

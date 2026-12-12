@@ -86,7 +86,12 @@ class TursoCursor:
         if upper.startswith("PRAGMA JOURNAL_MODE") or upper.startswith("PRAGMA FOREIGN_KEYS"):
             return self
 
-        is_read = upper.startswith("SELECT") or upper.startswith("PRAGMA") or " RETURNING " in upper
+        is_read = (
+            upper.startswith("SELECT")
+            or upper.startswith("PRAGMA")
+            or upper.startswith("WITH ")
+            or " RETURNING " in upper
+        )
         stmt = {"sql": sql, "args": [_encode_arg(p) for p in (params or ())]}
 
         if not is_read:

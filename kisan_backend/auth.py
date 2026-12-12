@@ -19,6 +19,7 @@ from .config import (
     SMS_PROVIDER, SMS_API_KEY, SMS_SENDER_ID, SMS_DLT_TEMPLATE_ID, SMS_WEBHOOK_URL
 )
 from .state_machine import record_audit_log, record_notification
+from .events import broadcast_event
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
 
@@ -642,8 +643,30 @@ def _default_reviewer_for_role(role: str) -> Tuple[str, str]:
     return "staff_ops", "ops_manager"
 
 
+def parse_correction_fields(raw_val: Any) -> List[str]:
+    if isinstance(raw_val, list):
+        return [str(x) for x in raw_val if x is not None and str(x).strip()]
+    if isinstance(raw_val, str) and raw_val.strip():
+        try:
+            parsed = json.loads(raw_val)
+            if isinstance(parsed, list):
+                return [str(x) for x in parsed if x is not None and str(x).strip()]
+        except Exception:
+            return [s.strip() for s in raw_val.split(",") if s.strip()]
+    return []
+
+
+def enrich_user_dict(user_obj: Dict[str, Any]) -> Dict[str, Any]:
+    user_obj.pop("password_hash", None)
+    user_obj.pop("two_factor_secret", None)
+    user_obj["correction_fields"] = parse_correction_fields(user_obj.get("correction_fields"))
+    reason = user_obj.get("kyc_rejection_reason") or user_obj.get("rejection_reason") or ""
+    user_obj["kyc_rejection_reason"] = reason
+    return user_obj
+
+
 @router.post("/register")
-def register_mobile_user(req: MobileRegisterRequest):
+async def register_mobile_user(req: MobileRegisterRequest):
     if req.role not in MOBILE_ALLOWED_ROLES:
         raise HTTPException(
             status_code=400,
@@ -895,9 +918,16 @@ def register_mobile_user(req: MobileRegisterRequest):
         )
 
         cursor.execute("SELECT * FROM users WHERE id = ?;", (uid,))
-        user = dict(cursor.fetchone())
-        user.pop("password_hash", None)
-        user.pop("two_factor_secret", None)
+        user = enrich_user_dict(dict(cursor.fetchone()))
+
+    await broadcast_event("user_registered", {
+        "user_id": uid,
+        "role": req.role,
+        "name": req.name.strip(),
+        "kyc_status": initial_kyc_status,
+        "application_ref": app_ref,
+        "is_sample": bool(is_sample_flag),
+    })
 
     token = create_jwt({
         "user_id": uid,
@@ -942,7 +972,7 @@ class ResubmitVerificationRequest(BaseModel):
 
 
 @router.post("/resubmit-verification")
-def resubmit_verification(
+async def resubmit_verification(
     req: ResubmitVerificationRequest,
     principal: Optional[Dict[str, Any]] = Depends(get_optional_principal)
 ):
@@ -1042,10 +1072,9 @@ def resubmit_verification(
         record_notification(cursor, uid, u["role"], "Corrections Submitted", "Your updated verification application is back in queue.", "kyc_update")
 
         cursor.execute("SELECT * FROM users WHERE id = ?;", (uid,))
-        updated = dict(cursor.fetchone())
-        updated.pop("password_hash", None)
-        updated.pop("two_factor_secret", None)
-        return {"status": "success", "user": updated, "kyc_status": new_status}
+        updated = enrich_user_dict(dict(cursor.fetchone()))
+    await broadcast_event("verification_resubmitted", {"user_id": uid, "status": new_status})
+    return {"status": "success", "user": updated, "kyc_status": new_status}
 
 
 class MobilePasswordLoginRequest(BaseModel):
@@ -1092,9 +1121,7 @@ def login_mobile_user(req: MobilePasswordLoginRequest):
         if clean_phone in FAILED_LOGIN_ATTEMPTS:
             del FAILED_LOGIN_ATTEMPTS[clean_phone]
 
-        user = dict(user_row)
-        user.pop("password_hash", None)
-        user.pop("two_factor_secret", None)
+        user = enrich_user_dict(dict(user_row))
 
     token = create_jwt({
         "user_id": user["id"],

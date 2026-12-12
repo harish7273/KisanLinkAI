@@ -226,7 +226,11 @@ const KISAN_TRANSLATIONS = {
     role_switched_toast: "Role switched",
     syncing_toast: "Synchronizing live records from backend...",
     sync_ok_toast: "Connected and synced with backend.",
-    sync_fail_toast: "Backend unreachable — offline preview cache active."
+    sync_fail_toast: "Backend unreachable — offline preview cache active.",
+    record_badge_demo: "DEMO RECORD",
+    record_badge_real: "REAL RECORD",
+    new_reg_synced_toast: "New registration synced from backend.",
+    real_mode_offline_desc: "Backend server at {url} could not be reached in Real Production Mode. Sample fallback is disabled to preserve live operational accuracy."
   },
 
   ta: {
@@ -450,7 +454,11 @@ const KISAN_TRANSLATIONS = {
     role_switched_toast: "பங்கு மாற்றப்பட்டது",
     syncing_toast: "சர்வருடன் நேரடித் தரவு ஒத்திசைக்கப்படுகிறது...",
     sync_ok_toast: "நேரடி சர்வருடன் வெற்றிகரமாக ஒத்திசைக்கப்பட்டது.",
-    sync_fail_toast: "சர்வர் இணைப்பு இல்லை — ஆஃப்லைன் சேமிப்பு செயலில்."
+    sync_fail_toast: "சர்வர் இணைப்பு இல்லை — ஆஃப்லைன் சேமிப்பு செயலில்.",
+    record_badge_demo: "டெமோ பதிவு",
+    record_badge_real: "நேரடி பதிவு",
+    new_reg_synced_toast: "புதிய பதிவு சர்வரில் இருந்து ஒத்திசைக்கப்பட்டது.",
+    real_mode_offline_desc: "நேரடி உற்பத்தி முறையில் {url} சர்வரைத் தொடர்பு கொள்ள முடியவில்லை. உண்மைத் தரவு பாதுகாப்பிற்காக மாதிரி தரவு முடக்கப்பட்டுள்ளது."
   },
 
   hi: {
@@ -674,7 +682,11 @@ const KISAN_TRANSLATIONS = {
     role_switched_toast: "भूमिका बदली गई",
     syncing_toast: "बैकएंड से लाइव डेटा सिंक हो रहा है...",
     sync_ok_toast: "लाइव सर्वर से सफलतापूर्वक सिंक हो गया।",
-    sync_fail_toast: "सर्वर उपलब्ध नहीं — ऑफ़लाइन कैश सक्रिय है।"
+    sync_fail_toast: "सर्वर उपलब्ध नहीं — ऑफ़लाइन कैश सक्रिय है।",
+    record_badge_demo: "डेमो रिकॉर्ड",
+    record_badge_real: "वास्तविक रिकॉर्ड",
+    new_reg_synced_toast: "नया पंजीकरण बैकएंड से सिंक हो गया।",
+    real_mode_offline_desc: "रियल प्रोडक्शन मोड में {url} सर्वर से संपर्क नहीं हो सका। सटीकता बनाए रखने के लिए सैंपल डेटा बंद रखा गया है।"
   }
 };
 

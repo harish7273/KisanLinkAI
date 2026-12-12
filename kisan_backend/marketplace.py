@@ -9,7 +9,8 @@ from pydantic import BaseModel
 
 from .database import db_session
 from .config import DATA_MODE
-from .auth import require_staff_auth, get_optional_principal
+from .auth import require_staff_auth, get_optional_principal, enrich_user_dict
+from .events import broadcast_event
 from .state_machine import (
     transition_order, record_audit_log, record_notification,
     STATE_DEMAND_POSTED, STATE_ACCEPTED, STATE_PARTNER_ASSIGNED,
@@ -37,9 +38,7 @@ def get_user_full_profile(user_id: str):
         u = cursor.fetchone()
         if not u:
             raise HTTPException(status_code=404, detail="User not found.")
-        user = dict(u)
-        user.pop("password_hash", None)
-        user.pop("two_factor_secret", None)
+        user = enrich_user_dict(dict(u))
 
         if user["role"] == "farmer":
             cursor.execute("SELECT * FROM farmer_profiles WHERE user_id = ?;", (user_id,))
@@ -175,7 +174,7 @@ class PartnerCallRequest(BaseModel):
 
 
 @router.post("/kyc/{user_id}/support-call")
-def log_partner_support_call(user_id: str, req: PartnerCallRequest, staff: Dict[str, Any] = Depends(require_staff_auth)):
+async def log_partner_support_call(user_id: str, req: PartnerCallRequest, staff: Dict[str, Any] = Depends(require_staff_auth)):
     s_role = staff.get("staff_role", "")
     if s_role not in ("founder", "support_agent", "ops_manager"):
         raise HTTPException(status_code=403, detail="Only Support Agents, Ops Manager, or Founder can log partner verification calls.")
@@ -213,7 +212,8 @@ def log_partner_support_call(user_id: str, req: PartnerCallRequest, staff: Dict[
             cursor, "PARTNER_SUPPORT_CALL", staff.get("user_id", req.agent_id), "staff",
             f"users/{user_id}", f"Support call outcome: {outcome} (Rating: {req.rating}/5). {req.notes}"
         )
-        return {"status": "success", "support_call_status": call_status, "call_outcome": outcome}
+    await broadcast_event("kyc_updated", {"user_id": user_id, "support_call_status": call_status})
+    return {"status": "success", "support_call_status": call_status, "call_outcome": outcome}
 
 
 # ============================================================
@@ -225,7 +225,7 @@ def admin_list_all_users(
     role: Optional[str] = None,
     kyc_status: Optional[str] = None,
     q: Optional[str] = None,
-    limit: int = 300,
+    limit: int = 500,
     staff: Dict[str, Any] = Depends(require_staff_auth)
 ):
     with db_session() as conn:
@@ -265,10 +265,15 @@ def admin_list_all_users(
             like = f"%{q.strip()}%"
             sql += " AND (lower(u.name) LIKE lower(?) OR lower(u.id) LIKE lower(?) OR u.phone LIKE ?)"
             params.extend([like, like, like])
-        sql += " ORDER BY CASE WHEN u.kyc_status = 'UNDER_REVIEW' THEN 0 WHEN u.kyc_status = 'REGISTERED' THEN 1 ELSE 2 END, u.created_at DESC LIMIT ?;"
+        sql += """
+            ORDER BY u.is_sample ASC, CASE
+                WHEN u.kyc_status IN ('PENDING_VERIFICATION', 'UNDER_REVIEW', 'CORRECTION_REQUIRED', 'NEEDS_INFO', 'PHONE_VERIFIED', 'OTP_PENDING', 'DRAFT', 'REGISTERED') THEN 0
+                ELSE 1
+            END, u.created_at DESC LIMIT ?;
+        """
         params.append(limit)
         cursor.execute(sql, params)
-        rows = [dict(r) for r in cursor.fetchall()]
+        rows = [enrich_user_dict(dict(r)) for r in cursor.fetchall()]
 
         for r in rows:
             cursor.execute("SELECT id, doc_type, masked_number, file_ref, status FROM verification_documents WHERE user_id = ?;", (r["id"],))

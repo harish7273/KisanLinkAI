@@ -11,8 +11,15 @@ class KisanDataStore {
     this.lastSyncError = null;
     this.lastSyncAt = null;
     this._syncInFlight = false;
+    this._activeSyncPromise = null;
     this._demoResetInFlight = false;
-    this.backendHealth = { demo_open: true, data_mode: "sample", app_env: "production" };
+    this._pollIntervalId = null;
+    this._realtimeSubscribers = [];
+    this._lastKnownMode = "sample";
+    try {
+      this._lastKnownMode = localStorage.getItem("kisanai_last_data_mode") || "sample";
+    } catch (_) {}
+    this.backendHealth = { demo_open: this._lastKnownMode !== "real", data_mode: this._lastKnownMode, app_env: "production" };
     this.liveOverview = null;
     this.kycQueue = [];
     this.roleMatrix = null;
@@ -42,10 +49,71 @@ class KisanDataStore {
       }
     } catch (_) {}
 
-    this._loadOfflineSampleFallback();
+    if (this._lastKnownMode === "real") {
+      this._loadOfflineSampleFallback({ skipRecords: true });
+      this._clearOperationalData();
+    } else {
+      this._loadOfflineSampleFallback({ skipRecords: false });
+    }
   }
 
-  _loadOfflineSampleFallback() {
+  _clearOperationalData() {
+    this.liveOverview = null;
+    this.users = [];
+    this.kycQueue = [];
+    this.orders = [];
+    this.listings = [];
+    this.demands = [];
+    this.auctions = [];
+    this.pools = [];
+    this.payouts = [];
+    this.reconciliationRows = [];
+    this.disputes = [];
+    this.supportTickets = [];
+    this.qualityScans = [];
+    this.qualityCorrections = [];
+    this.auditLogs = [];
+    this.fraudFlags = [];
+    this.notifications = [];
+  }
+
+  _sortPriorityUsers(list) {
+    const rank = (u) => {
+      const st = String(u.rawKycStatus || u.kycStatus || "").toUpperCase();
+      if (st === "PENDING_VERIFICATION" || st === "UNDER_REVIEW") return 0;
+      if (st === "CORRECTION_REQUIRED" || st === "NEEDS_INFO") return 1;
+      if (st === "PHONE_VERIFIED" || st === "OTP_PENDING" || st === "DRAFT" || st === "REGISTERED") return 2;
+      if (st === "APPROVED") return 3;
+      return 4;
+    };
+    return [...(list || [])].sort((a, b) => {
+      const sa = a.isSample ? 1 : 0;
+      const sb = b.isSample ? 1 : 0;
+      if (sa !== sb) return sa - sb;
+      const ra = rank(a);
+      const rb = rank(b);
+      if (ra !== rb) return ra - rb;
+      const da = String(a.createdAtFull || a.joinedAtFull || a.createdAt || a.joinedAt || "");
+      const db = String(b.createdAtFull || b.joinedAtFull || b.createdAt || b.joinedAt || "");
+      return db.localeCompare(da);
+    });
+  }
+
+  _computeDataSignature() {
+    const topU = (this.users || []).slice(0, 5).map(u => `${u.uid}:${u.rawKycStatus}`).join(",");
+    const topK = (this.kycQueue || []).slice(0, 5).map(k => `${k.uid}:${k.rawKycStatus}`).join(",");
+    return [
+      this.isLiveConnected ? 1 : 0,
+      this.users.length,
+      this.kycQueue.length,
+      this.orders.length,
+      this.auditLogs.length,
+      topU,
+      topK
+    ].join("|");
+  }
+
+  _loadOfflineSampleFallback(opts = {}) {
     const raw = window.kisanSeedData || {};
     this.crops = (raw.crops && raw.crops.length > 0) ? raw.crops : [
       { name: "Tomato", ta: "தக்காளி", hi: "टमाटर", cat: "Vegetables", unit: "kg", mandi: 28.0, direct: 36.0 },
@@ -76,6 +144,10 @@ class KisanDataStore {
     this.reconciliationRows = [];
     this.auditLogs = [];
     this.notifications = [];
+
+    if (opts && opts.skipRecords) {
+      return;
+    }
 
     // Populate offline sample cache ONLY if seed data script is loaded
     (raw.farmers || []).forEach((f, idx) => {
@@ -229,7 +301,7 @@ class KisanDataStore {
       const raw = localStorage.getItem("kisanai_admin_session");
       if (!raw) return false;
       const s = JSON.parse(raw);
-      return !!(s && s.token);
+      return !!(s && s.token && !s.offlinePreview && s.token !== "offline_demo_preview");
     } catch (_) {
       return false;
     }
@@ -258,7 +330,7 @@ class KisanDataStore {
       const raw = localStorage.getItem("kisanai_admin_session");
       if (raw) {
         const s = JSON.parse(raw);
-        if (s && s.token) {
+        if (s && s.token && !s.offlinePreview && s.token !== "offline_demo_preview") {
           headers["Authorization"] = `Bearer ${s.token}`;
         }
       }
@@ -288,6 +360,18 @@ class KisanDataStore {
   }
 
   async syncWithBackend() {
+    if (this._syncInFlight && this._activeSyncPromise) {
+      return await this._activeSyncPromise;
+    }
+    this._syncInFlight = true;
+    this._activeSyncPromise = this._performSync().finally(() => {
+      this._syncInFlight = false;
+      this._activeSyncPromise = null;
+    });
+    return await this._activeSyncPromise;
+  }
+
+  async _performSync() {
     const candidates = [this.getApiBaseUrl()];
     let healthRes = null;
     let resolvedBase = candidates[0];
@@ -308,10 +392,23 @@ class KisanDataStore {
       if (!healthRes || !healthRes.ok) {
         this.isLiveConnected = false;
         this.lastSyncError = healthRes ? `Backend returned HTTP ${healthRes.status}` : `Unable to reach ${candidates[0]}`;
+        if (this._lastKnownMode === "real") {
+          this._clearOperationalData();
+        }
         return false;
       }
-      const base = resolvedBase;
       this.backendHealth = await healthRes.json();
+      const detectedMode = this.isProductionRealMode() ? "real" : "sample";
+      this._lastKnownMode = detectedMode;
+      try {
+        localStorage.setItem("kisanai_last_data_mode", detectedMode);
+      } catch (_) {}
+
+      if (detectedMode === "real") {
+        // Real mode must never keep or display preloaded offline sample records
+        this._clearOperationalData();
+      }
+
       if (window.kisanRoleStore && typeof window.kisanRoleStore.syncSecurityMode === "function") {
         let authRole = null;
         try {
@@ -325,7 +422,7 @@ class KisanDataStore {
 
       const fetches = [
         this._apiFetch("/api/v1/admin/overview"),
-        this._apiFetch("/api/v1/admin/users?limit=300"),
+        this._apiFetch("/api/v1/admin/users?limit=500"),
         this._apiFetch("/api/v1/orders?limit=200"),
         this._apiFetch("/api/v1/listings?include_paused=true&limit=150"),
         this._apiFetch("/api/v1/demands"),
@@ -342,7 +439,7 @@ class KisanDataStore {
         this._apiFetch("/api/v1/crops")
       ];
       if (this._hasStaffToken()) {
-        fetches.push(this._apiFetch("/api/v1/kyc/queue?status=ALL&limit=300"));
+        fetches.push(this._apiFetch("/api/v1/kyc/queue?status=ALL&limit=500"));
         fetches.push(this._apiFetch("/api/v1/staff/role-matrix"));
       }
       const results = await Promise.allSettled(fetches);
@@ -399,9 +496,11 @@ class KisanDataStore {
             documents: u.documents || [],
             walletBalance: u.wallet_balance || 0,
             isSample: u.is_sample === 1,
-            joinedAt: (u.created_at || "").slice(0, 10)
+            joinedAt: (u.created_at || "").slice(0, 10),
+            joinedAtFull: u.created_at || ""
           };
         });
+        this.users = this._sortPriorityUsers(this.users);
       }
 
       const liveKycQueue = val(16);
@@ -458,9 +557,11 @@ class KisanDataStore {
             documents: Array.isArray(k.documents) ? k.documents : [],
             reviews: Array.isArray(k.reviews) ? k.reviews : [],
             isSample: k.is_sample === 1,
-            createdAt: (k.created_at || "").slice(0, 10)
+            createdAt: (k.created_at || "").slice(0, 10),
+            createdAtFull: k.created_at || ""
           };
         });
+        this.kycQueue = this._sortPriorityUsers(this.kycQueue);
       }
       if (val(17)) this.roleMatrix = val(17);
       this.lastSyncAt = new Date().toISOString();
@@ -811,22 +912,60 @@ class KisanDataStore {
     }
   }
 
-  initRealtime() {
-    if (this._realtimeInitialized) return;
-    this._realtimeInitialized = true;
-    const base = this.getApiBaseUrl();
-    try {
-      const source = new EventSource(`${base}/api/v1/realtime/stream`);
-      const onEvt = async () => {
-        await this.syncWithBackend();
-        if (window.renderActiveWorkspace) window.renderActiveWorkspace();
-      };
-      source.addEventListener("order_updated", onEvt);
-      source.addEventListener("demand_created", onEvt);
-      source.addEventListener("kyc_updated", onEvt);
-      source.addEventListener("ticket_created", onEvt);
-      source.addEventListener("sos_alert", onEvt);
-    } catch (_) {}
+  initRealtime(onDataUpdated = null) {
+    if (typeof onDataUpdated === "function") {
+      this._realtimeSubscribers.push(onDataUpdated);
+    }
+    const notifyUpdate = (changed, newUsersDelta = 0) => {
+      this._realtimeSubscribers.forEach(fn => {
+        try {
+          fn(changed, newUsersDelta);
+        } catch (_) {}
+      });
+      if (this._realtimeSubscribers.length === 0 && window.renderActiveWorkspace) {
+        window.renderActiveWorkspace();
+      }
+    };
+
+    const runPollOrEventSync = async () => {
+      if (document && document.hidden) return;
+      const prevSig = this._computeDataSignature();
+      const prevUserCount = (this.users || []).filter(u => u.role !== "staff").length;
+      await this.syncWithBackend();
+      const nextSig = this._computeDataSignature();
+      const nextUserCount = (this.users || []).filter(u => u.role !== "staff").length;
+      const changed = prevSig !== nextSig;
+      const delta = Math.max(0, nextUserCount - prevUserCount);
+      if (changed) {
+        notifyUpdate(true, delta);
+      }
+    };
+
+    if (!this._realtimeInitialized) {
+      this._realtimeInitialized = true;
+      const base = this.getApiBaseUrl();
+      try {
+        const source = new EventSource(`${base}/api/v1/realtime/stream`);
+        const onEvt = async () => {
+          await runPollOrEventSync();
+        };
+        source.addEventListener("user_registered", onEvt);
+        source.addEventListener("verification_resubmitted", onEvt);
+        source.addEventListener("demo_reset", onEvt);
+        source.addEventListener("order_updated", onEvt);
+        source.addEventListener("demand_created", onEvt);
+        source.addEventListener("kyc_updated", onEvt);
+        source.addEventListener("ticket_created", onEvt);
+        source.addEventListener("sos_alert", onEvt);
+      } catch (_) {}
+
+      // Reliable periodic polling fallback (works on serverless/Vercel and across proxy drops)
+      if (!this._pollIntervalId) {
+        this._pollIntervalId = setInterval(() => {
+          runPollOrEventSync().catch(() => {});
+        }, 8000);
+      }
+    }
   }
 }
 

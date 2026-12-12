@@ -120,3 +120,26 @@ KisanAI runs as one connected multi-client system backed by FastAPI (`kisan_back
 - **GitHub Pages (`https://harish7273.github.io/KisanLinkAI/`):** Live (`HTTP 200`), awaiting `git push origin main` to publish the latest `admin-web/` offline/live banner & translation updates.
 - **Render Cloud Backend (`https://kisanlinkai-backend.onrender.com`):** Currently returns `HTTP 404` (`x-render-routing: no-server`) because no Render Web Service has been created/linked under a Render account yet. `render.yaml` (`PYTHON_VERSION: "3.11.11"`, `buildCommand: pip install -r requirements-api.txt && python -m kisan_backend.seed`, `startCommand: uvicorn kisan_backend.main:app --host 0.0.0.0 --port $PORT`, `healthCheckPath: /health`) is ready for one-click Render Blueprint deployment once the latest commit is pushed to `main` and `FOUNDER_PHONE` is supplied in Render.
 - **Pending Live Cloud End-to-End Tests (A–G):** Live mobile-to-Render-to-Pages tests require pushing local commits and deploying the Render service first so `https://kisanlinkai-backend.onrender.com/health` returns `HTTP 200`.
+
+
+---
+
+## 2026-12-12 Update — Backend Connection Diagnosis, App–Admin Sync Fixes & Verification
+
+### Root Cause of Backend Disconnection & Sync Failures
+1. **No Running Public Cloud Service:** Both `lib/constants/api_config.dart` and `admin-web/js/data-store.js` default to `https://kisanlinkai-backend.onrender.com`, which returns `HTTP 404` (`x-render-routing: no-server`) because no Render Web Service is deployed (blocked behind Render's card-verification modal). No Vercel/Turso cloud backend has been provisioned yet (`https://kisanlinkai-backend.vercel.app/health` returns `HTTP 404`).
+2. **Real-Time App–Admin Sync & Data Isolation Defects Fixed in Backend & Admin Web:**
+   - Added shared SSE broadcaster `kisan_backend/events.py` (`event_subscribers`, `broadcast_event`) and wired `user_registered` / `verification_resubmitted` / `kyc_updated` broadcasts into `kisan_backend/auth.py` (`register_mobile_user`, `resubmit_verification`), `kisan_backend/main.py` (`verify_otp`), and `kisan_backend/marketplace.py` (`log_partner_support_call`).
+   - Added `parse_correction_fields` and `enrich_user_dict` in `kisan_backend/auth.py` so `GET /api/v1/users/{id}`, registration, login, KYC queue, and `/api/v1/admin/users` consistently return list-parsed `correction_fields`, `kyc_rejection_reason`, `is_sample`, and `_default_reviewer_for_role`.
+   - Fixed sorting and pagination truncation: `GET /api/v1/kyc/queue` and `GET /api/v1/admin/users` now return up to `limit=500` sorted cleanly so new pending Farmer, Buyer, and Delivery Partner registrations appear at the top instead of being buried.
+   - Updated `kisan_backend/turso_db.py` (`WITH ` CTE read detection).
+   - Updated `admin-web/js/data-store.js` (`initRealtime`, `_clearOperationalData`, `_sortPriorityUsers`, `_computeDataSignature`, strict `_hasStaffToken` excluding `'offline_demo_preview'`) so Real Mode never loads or retains sample fallback records and the Admin UI auto-updates via SSE + 8s polling fallback.
+   - Updated `admin-web/index.html` and `admin-web/js/i18n.js` (`record_badge_demo`, `record_badge_real`, `new_reg_synced_toast`, `real_mode_offline_desc`; 204 keys EN/TA/HI with 0 missing).
+   - Left `lib/` Android UI, forms, and workflows completely untouched.
+
+### Verification Executed After Final Edits
+- `python -m unittest discover -s "kisan_backend\tests" -v`: **73 tests passed** (including `kisan_backend/tests/test_app_admin_sync.py`).
+- `flutter test --no-pub`: **12 tests passed** (`+12: All tests passed!`).
+- `python -m kisan_backend.integrity`: **Total Problems Found: 0**.
+- `admin-web/scan_emojis.py` (**0 violations**), `admin-web/build_index.py` (**190,720 bytes validated**), Node `vm.Script` syntax check (9 JS files **OK**), i18n completeness (**204 EN keys, 0 missing TA/HI**).
+- Live `uvicorn` + Headless Chrome CDP E2E suite (`verify_live_app_admin_e2e.py`): Verified Farmer, Buyer, and Delivery Partner registrations auto-syncing into open Chrome `#/admin/field-kyc` and `#/admin/users` (`DEMO RECORD`), Admin approval reflecting back on `GET /api/v1/users/{id}`, persistence across backend restart, offline error banner & refusal behavior, and Real Mode (`DATA_MODE=real`, `DEMO_OPEN=false`) blocking demo endpoints, showing `REAL RECORD` for authenticated real staff, and keeping sample fallback disabled when offline (`usersCount: 0`).

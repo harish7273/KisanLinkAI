@@ -1179,13 +1179,14 @@
       const bannerEl = document.getElementById('offlineCacheBanner');
       if (bannerEl) {
         if (!ds.isLiveConnected) {
+          const offlineDescKey = (ds._lastKnownMode === 'real') ? 'real_mode_offline_desc' : 'offline_warning_desc';
           bannerEl.innerHTML = `
             <div style="margin: 14px 28px 0; padding: 14px 18px; border-radius: 12px; background: #FEF2F2; border: 1px solid #FECACA; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
               <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 240px;">
                 <span style="width: 10px; height: 10px; border-radius: 50%; background: #DC2626; flex-shrink: 0;"></span>
                 <div>
                   <div style="font-size: 12.5px; font-weight: 800; color: #991B1B;">${i18n.t('offline_cache_badge')}</div>
-                  <div style="font-size: 12px; color: #7F1D1D; margin-top: 2px;">${i18n.t('offline_warning_desc', { url: ds.getApiBaseUrl() })}</div>
+                  <div style="font-size: 12px; color: #7F1D1D; margin-top: 2px;">${i18n.t(offlineDescKey, { url: ds.getApiBaseUrl() })}</div>
                 </div>
               </div>
               <div style="display: flex; gap: 8px; flex-shrink: 0;">
@@ -1197,6 +1198,38 @@
         } else {
           bannerEl.innerHTML = '';
         }
+      }
+    }
+
+    function _renderOriginBadge(u) {
+      const i18n = window.kisanI18n;
+      const isSample = !!u.isSample;
+      return `<span class="status-pill ${isSample ? 'status-warning' : 'status-success'}" style="font-size: 10px; padding: 2px 7px;">${i18n.t(isSample ? 'record_badge_demo' : 'record_badge_real')}</span>`;
+    }
+
+    async function _handleRealtimeSyncUpdate(changed, newUsersDelta = 0) {
+      const ds = window.kisanDataStore;
+      const i18n = window.kisanI18n;
+      const sess = window.kisanAuth ? window.kisanAuth.getSession() : null;
+      const isDemoOpen = ds.backendHealth && ds.backendHealth.demo_open !== false && ds.backendHealth.data_mode !== 'real';
+      if (ds.isLiveConnected && isDemoOpen && sess && sess.offlinePreview) {
+        await window.kisanAuth.startDemoSession(window.kisanRoleStore.getRole() || 'super_admin');
+        await ds.syncWithBackend();
+        changed = true;
+      }
+      _updateModeBanner();
+      if (!changed) return;
+      if (newUsersDelta > 0) {
+        showToast(i18n.t('new_reg_synced_toast'));
+      }
+      const activeEl = document.activeElement;
+      const tag = activeEl ? activeEl.tagName : '';
+      const typingInField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      const modalOpen = !!document.querySelector('.modal-backdrop.open');
+      const shell = document.getElementById('appShell');
+      if (!typingInField && !modalOpen && shell && shell.style.display !== 'none') {
+        renderActiveWorkspace();
+        initRoleDropdown();
       }
     }
 
@@ -1254,9 +1287,7 @@
       _updateModeBanner();
       initRoleDropdown();
       renderActiveWorkspace();
-      if (connected) {
-        window.kisanDataStore.initRealtime();
-      }
+      window.kisanDataStore.initRealtime(_handleRealtimeSyncUpdate);
     }
 
     if (document.readyState === 'loading') {
@@ -1604,7 +1635,7 @@
                       ...pendingVerifications.map(u => `
                         <div onclick="openKycDrawer('${u.uid}')" style="cursor: pointer; padding: 10px 12px; border-radius: 10px; background: var(--bg-surface-subtle); border: 1px solid var(--border-hairline); display: flex; justify-content: space-between; align-items: center;">
                           <div>
-                            <div style="font-weight: 700; font-size: 12.5px; color: var(--text-primary);">${u.name} (${i18n.translateUserRole(u.role)})</div>
+                            <div style="font-weight: 700; font-size: 12.5px; color: var(--text-primary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap;"><span>${u.name} (${i18n.translateUserRole(u.role)})</span>${_renderOriginBadge(u)}</div>
                             <div style="font-size: 11px; color: var(--text-secondary);">${u.applicationRef || u.uid} · ${u.district}</div>
                           </div>
                           <span class="status-pill status-warning" style="font-size: 10.5px;">${i18n.translateStatus(u.rawKycStatus)}</span>
@@ -1848,10 +1879,10 @@
               </tr>
             </thead>
             <tbody>
-              ${filtered.slice(0, 25).map(u => `
+              ${filtered.slice(0, 150).map(u => `
                 <tr>
                   <td>
-                    <div style="font-weight: 700; color: var(--text-primary);">${u.name}</div>
+                    <div style="font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap;"><span>${u.name}</span>${_renderOriginBadge(u)}</div>
                     <div style="font-size: 11px; color: var(--text-secondary); font-family: var(--font-mono);">${u.uid} • ${u.phone}</div>
                   </td>
                   <td><span class="status-pill status-neutral">${u.role === 'staff' ? t('hq_staff_label') : window.kisanI18n.translateUserRole(u.role)}</span></td>
@@ -2504,7 +2535,7 @@
                   return `
                   <tr>
                     <td>
-                      <div style="font-weight: 700; color: var(--text-primary);">${u.name}</div>
+                      <div style="font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap;"><span>${u.name}</span>${_renderOriginBadge(u)}</div>
                       <div style="font-size: 11px; color: var(--text-secondary); font-family: var(--font-mono);">${u.applicationRef || u.uid} · ${u.phone}</div>
                       ${subDetail ? `<div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${subDetail}</div>` : ''}
                     </td>
@@ -3053,6 +3084,7 @@
                 <div style="font-size: 12px; color: var(--text-secondary); font-family: var(--font-mono); margin-top: 2px;">${user.applicationRef || user.uid} · ${user.phone}</div>
               </div>
               <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                ${_renderOriginBadge(user)}
                 <span class="status-pill ${user.phoneVerified ? 'status-success' : 'status-warning'}"><span class="status-dot"></span>${user.phoneVerified ? t('status_phone_verified') : t('status_otp_pending')}</span>
                 <span class="status-pill ${_kycPillClass(user.kycStatus)}"><span class="status-dot"></span>${i18n.translateStatus(user.rawKycStatus)}</span>
               </div>
