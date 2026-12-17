@@ -1,0 +1,48 @@
+name: KisanAI live verification and Android build
+
+on:
+  push:
+    branches: [railway-demo]
+    paths:
+      - '.github/workflows/kisanai-verify.yml'
+      - 'scripts/verify_railway_demo.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  KISANAI_API_URL: https://kisanai-backend-demo.up.railway.app
+
+jobs:
+  live-demo-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify live backend and demo registration workflow
+        run: python3 scripts/verify_railway_demo.py
+
+  android-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: stable
+          cache: true
+      - name: Resolve Dart dependencies
+        run: flutter pub get
+      - name: Build Android APK for demo server
+        run: flutter build apk --release --dart-define=KISANAI_API_URL="$KISANAI_API_URL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KisanAI-Railway-demo-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 14
