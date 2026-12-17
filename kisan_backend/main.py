@@ -126,7 +126,7 @@ def health_check():
             db_ready = True
     except Exception:
         db_ready = False
-    return {
+    return JSONResponse(status_code=200 if db_ready else 503, content={
         "status": "healthy" if db_ready else "degraded",
         "db_ready": db_ready,
         "storage_backend": "turso" if is_turso_enabled() else "sqlite",
@@ -137,7 +137,7 @@ def health_check():
         "sms_configured": bool(SMS_PROVIDER and SMS_PROVIDER.lower() != "none"),
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "brand": "KisanAI"
-    }
+    })
 
 @app.get("/version")
 def version_info():

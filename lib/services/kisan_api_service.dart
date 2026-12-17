@@ -72,7 +72,11 @@ class KisanApiService {
       final prefs = await SharedPreferences.getInstance();
       _token = prefs.getString(_tokenKey);
       _isOfflineExplore = prefs.getBool(_offlineExploreKey) ?? false;
-      final savedUrl = prefs.getString(_serverUrlKey);
+      var savedUrl = prefs.getString(_serverUrlKey);
+      if (savedUrl == 'https://kisanlinkai-backend.onrender.com') {
+        await prefs.remove(_serverUrlKey);
+        savedUrl = null;
+      }
       if (savedUrl != null && savedUrl.isNotEmpty) {
         ApiConfig.customBackendUrl = savedUrl;
         _resolvedBaseUrl = savedUrl;
@@ -101,6 +105,7 @@ class KisanApiService {
 
   Future<bool> setCustomServerUrl(String url) async {
     final cleaned = url.trim().replaceAll(RegExp(r'/+$'), '');
+    isBackendOnlineNotifier.value = false;
     final prefs = await SharedPreferences.getInstance();
     if (cleaned.isEmpty) {
       await prefs.remove(_serverUrlKey);
@@ -109,7 +114,6 @@ class KisanApiService {
     } else {
       await prefs.setString(_serverUrlKey, cleaned);
       ApiConfig.customBackendUrl = cleaned;
-      ApiConfig.setWorkingUrl(cleaned);
       _resolvedBaseUrl = cleaned;
     }
     await resolveBaseUrl(forceProbe: true);
@@ -128,8 +132,12 @@ class KisanApiService {
             .timeout(const Duration(seconds: 20));
         if (res.statusCode == 200) {
           final body = jsonDecode(res.body) as Map<String, dynamic>;
+          if (body['brand'] != 'KisanAI' ||
+              body['status'] != 'healthy' ||
+              body['db_ready'] != true) {
+            continue;
+          }
           _resolvedBaseUrl = candidate;
-          ApiConfig.setWorkingUrl(candidate);
           isBackendOnlineNotifier.value = true;
           dataModeNotifier.value = body['data_mode']?.toString() ?? 'sample';
           smsConfigured = body['sms_configured'] == true;
@@ -170,6 +178,13 @@ class KisanApiService {
     }
 
     final base = await resolveBaseUrl();
+    if (!isBackendOnlineNotifier.value) {
+      throw KisanApiException(
+        0,
+        'KisanAI backend or database unavailable at $base. Check Server URL or retry.',
+        isGatewayOrUnreachable: true,
+      );
+    }
     final uri = Uri.parse('$base$path');
     late http.Response res;
 

@@ -5,7 +5,7 @@ services:
     plan: free
     autoDeploy: true
     healthCheckPath: /health
-    buildCommand: pip install -r requirements-api.txt && python -m kisan_backend.seed
+    buildCommand: pip install -r requirements-api.txt
     startCommand: uvicorn kisan_backend.main:app --host 0.0.0.0 --port $PORT
     envVars:
       - key: PYTHON_VERSION

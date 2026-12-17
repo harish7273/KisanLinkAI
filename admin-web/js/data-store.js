@@ -268,14 +268,20 @@ class KisanDataStore {
   }
 
   getDefaultCloudUrl() {
-    return "https://kisanlinkai-backend.onrender.com";
+    // The hosted dashboard and API share one origin and one database.
+    if (window.location.pathname.startsWith("/admin/")) return window.location.origin;
+    if (["localhost", "127.0.0.1"].includes(window.location.hostname)) {
+      return "http://127.0.0.1:8000";
+    }
+    return "https://kisanai-backend-demo.up.railway.app";
   }
 
   getApiBaseUrl() {
     if (window.KISAN_API_BASE_URL) return window.KISAN_API_BASE_URL;
     try {
       const saved = localStorage.getItem("kisanai_api_base_url");
-      if (saved) return saved;
+      if (saved === "https://kisanlinkai-backend.onrender.com") localStorage.removeItem("kisanai_api_base_url");
+      else if (saved) return saved;
     } catch (_) {}
     if (this._activeCloudUrl) return this._activeCloudUrl;
     return this.getDefaultCloudUrl();
@@ -398,6 +404,14 @@ class KisanDataStore {
         return false;
       }
       this.backendHealth = await healthRes.json();
+      if (this.backendHealth.brand !== "KisanAI" ||
+          this.backendHealth.status !== "healthy" ||
+          this.backendHealth.db_ready !== true) {
+        this.isLiveConnected = false;
+        this.lastSyncError = "KisanAI database or backend unavailable";
+        if (this._lastKnownMode === "real") this._clearOperationalData();
+        return false;
+      }
       const detectedMode = this.isProductionRealMode() ? "real" : "sample";
       this._lastKnownMode = detectedMode;
       try {

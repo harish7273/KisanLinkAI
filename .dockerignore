@@ -1,0 +1,25 @@
+# Only the files explicitly copied by the Dockerfile are sent to the builder.
+**
+!requirements-api.txt
+!start_hosted.py
+!kisan_backend/
+!kisan_backend/*.py
+!data/
+!data/production_seed_data.json
+!admin-web/
+!admin-web/index.html
+!admin-web/404.html
+!admin-web/favicon.ico
+!admin-web/assets/
+!admin-web/assets/**
+!admin-web/css/
+!admin-web/css/**
+!admin-web/js/
+!admin-web/js/**
+!admin-web/data/
+!admin-web/data/production_seed_data.json
+**/.env
+**/*.db
+**/*.db-*
+**/__pycache__/
+**/tests/
