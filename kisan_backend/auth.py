@@ -639,7 +639,7 @@ class MobileRegisterRequest(BaseModel):
 
 def _default_reviewer_for_role(role: str) -> Tuple[str, str]:
     if role == "farmer":
-        return "staff_field", "field_verification_officer"
+        return "staff_ops", "ops_manager"
     return "staff_ops", "ops_manager"
 
 

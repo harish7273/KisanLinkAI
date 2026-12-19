@@ -617,6 +617,30 @@ class _VerificationStatusScreenState extends State<VerificationStatusScreen> {
               ),
             ],
 
+            if (role == 'farmer' && !['APPROVED','REJECTED','SUSPENDED'].contains(status)) ...[
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.green.withValues(alpha: 0.4)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(tr('remote_review_title'), style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    Text(
+                      user['verification_route'] is Map && user['verification_route']['lane'] == 'FIELD_REFERRAL'
+                        ? tr('remote_review_field')
+                        : tr('remote_review_explanation'),
+                      style: const TextStyle(color: Colors.white70, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             // Phone OTP Step if not yet phone verified
             if (!phoneVerified || status == 'OTP_PENDING') ...[
               const SizedBox(height: 14),

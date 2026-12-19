@@ -2396,6 +2396,25 @@
       return 'status-warning';
     }
 
+    function reviewLane(u) {
+      return u.verificationRoute?.lane || 'UNAVAILABLE';
+    }
+
+    function verificationCapacity() {
+      const read = (id, min, max) => Math.max(min, Math.min(max, Number(document.getElementById(id)?.value) || 0));
+      const volume = read('capacityApplicants', 0, 100000);
+      const share = read('capacityVisitShare', 0, 100) / 100;
+      const km = read('capacityKm', 0, 1000);
+      const visits = Math.ceil(volume * share);
+      const staff = Math.ceil(visits / (20 * 4));
+      const cost = Math.round(visits * km * 8);
+      const baseline = Math.round(volume * km * 8);
+      document.getElementById('capacityResult').textContent =
+        'Estimated visits: ' + visits + ' | Field staff: ' + staff +
+        ' | Travel: ₹' + cost.toLocaleString('en-IN') +
+        ' vs ₹' + baseline.toLocaleString('en-IN') + ' if every applicant were visited.';
+    }
+
     function renderFieldKycWorkspace(container) {
       const ds = window.kisanDataStore;
       const i18n = window.kisanI18n;
@@ -2406,6 +2425,10 @@
         ? ds.kycQueue.filter(u => u.role !== 'staff')
         : ds.users.filter(u => u.role !== 'staff');
 
+      const openFarmers = allSource.filter(u => u.role === 'farmer' && ['pending','under_review','correction_required'].includes(u.kycStatus));
+      const referralCount = openFarmers.filter(u => reviewLane(u) === 'FIELD_REFERRAL').length;
+      const remoteCount = openFarmers.filter(u => reviewLane(u) === 'REMOTE_REVIEW').length;
+      const clarificationCount = openFarmers.filter(u => reviewLane(u) === 'CLARIFICATION').length;
       const counts = {
         ALL: allSource.length,
         PENDING: allSource.filter(u => u.kycStatus === 'pending').length,
@@ -2434,6 +2457,7 @@
         }
         if (fs.district !== 'ALL' && u.district !== fs.district) return false;
         if (fs.reviewer !== 'ALL' && (u.assignedReviewerId || '') !== fs.reviewer) return false;
+        if (window._reviewLaneFilter && reviewLane(u) !== window._reviewLaneFilter) return false;
         if (fs.dateFrom && (u.createdAt || u.joinedAt || '') < fs.dateFrom) return false;
         if (fs.dateTo && (u.createdAt || u.joinedAt || '') > fs.dateTo) return false;
         if (fs.q) {
@@ -2469,6 +2493,23 @@
           </div>
         </div>
 
+        <div class="luxury-card" style="padding:20px;margin-bottom:20px">
+          <h3 style="margin:0 0 8px">Remote-first verification desk</h3>
+          <p style="font-size:13px;color:var(--text-secondary)">Open farmers in this loaded queue: ${openFarmers.length}. Review remotely first; request missing evidence before escalating. No automatic approval.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
+            ${[['','All lanes'],['REMOTE_REVIEW','Remote review · '+remoteCount],['CLARIFICATION','Clarify · '+clarificationCount],['FIELD_REFERRAL','Field referrals · '+referralCount]].map(([id,label]) => `<button class="btn ${(window._reviewLaneFilter || '')===id?'btn-primary':'btn-secondary'}" onclick="window._reviewLaneFilter='${id}';renderActiveWorkspace()">${label}</button>`).join('')}
+          </div>
+          <details style="border-top:1px solid var(--border-hairline);padding-top:12px">
+            <summary style="cursor:pointer;font-weight:700">Startup capacity & travel estimate</summary>
+            <p style="font-size:12px;color:var(--text-secondary);margin:8px 0">Scenario assumptions: 20 workdays/month, four visits/day/officer, ₹8/km. Excludes salaries and fixed costs; not measured savings.</p>
+            <div style="display:flex;flex-wrap:wrap;gap:12px">
+              <label>Applicants/month <input id="capacityApplicants" type="number" min="0" max="100000" value="500" oninput="verificationCapacity()" class="kyc-filter-input" style="width:105px"></label>
+              <label>Field visit % <input id="capacityVisitShare" type="number" min="0" max="100" value="15" oninput="verificationCapacity()" class="kyc-filter-input" style="width:85px"></label>
+              <label>Round-trip km <input id="capacityKm" type="number" min="0" max="1000" value="30" oninput="verificationCapacity()" class="kyc-filter-input" style="width:85px"></label>
+            </div>
+            <p id="capacityResult" style="margin-top:12px;font-weight:700">Estimated visits: 75 | Field staff: 1 | Travel: ₹18,000 vs ₹1,20,000 if every applicant were visited.</p>
+          </details>
+        </div>
         <div class="grid-4">
           ${kpis.map(k => `
             <div class="kpi-luxury-card">
@@ -2550,6 +2591,7 @@
                       <span class="status-pill ${_kycPillClass(u.kycStatus)}">
                         <span class="status-dot"></span>${i18n.translateStatus(u.rawKycStatus)}
                       </span>
+                      ${u.verificationRoute && reviewLane(u) !== 'CLOSED' ? `<div style="font-size:11px;margin-top:4px;color:var(--text-secondary)">${({REMOTE_REVIEW:'Remote review',CLARIFICATION:'Clarification needed',FIELD_REFERRAL:'Field referral'})[reviewLane(u)] || 'Routing unavailable'}</div>` : ''}
                     </td>
                     <td style="font-size: 11.5px; color: var(--text-secondary);">${u.assignedReviewerId || '-'}</td>
                     <td style="font-size: 11.5px;" class="tabular-numbers">${u.createdAt || u.joinedAt || '-'}</td>
@@ -3093,6 +3135,7 @@
             ${Array.isArray(user.correctionFields) && user.correctionFields.length ? `<div style="margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap;">${user.correctionFields.map(f => `<span class="status-pill status-warning" style="font-size: 10.5px;">${f}</span>`).join('')}</div>` : ''}
           </div>
 
+          ${user.verificationRoute && reviewLane(user) !== 'CLOSED' ? `<div style="padding:14px;border:1px solid var(--border-hairline);border-radius:12px"><b>Review recommendation</b><p style="font-size:12px;margin:8px 0">${({REMOTE_REVIEW:'Review submitted evidence remotely; confirm authenticity with the applicant.',CLARIFICATION:'Collect missing details remotely before deciding.',FIELD_REFERRAL:'Field check requested by an officer. Coordinate the visit by district.'})[reviewLane(user)] || 'Review evidence manually.'}</p><p style="font-size:12px;color:var(--text-secondary)">${(user.verificationRoute.checks || []).map(x=>({PHONE:'Phone verification',DOCUMENTS:'Document references',LOCATION:'District / village',FARM_PIN:'Farm location pin',SUPPORT_CALL:'Support call'})[x] || '').filter(Boolean).join(' · ')}</p></div>` : ''}
           <!-- Submitted Profile & Assets Matrix -->
           <div style="padding: 16px; border-radius: 12px; border: 1px solid var(--border-hairline);">
             <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 10px;">${t('submitted_profile_details')}</div>
@@ -3166,6 +3209,8 @@
       footer.innerHTML = `
         <div style="display: flex; flex-wrap: wrap; gap: 8px; width: 100%; justify-content: flex-end;">
           ${canCall ? `<button class="btn btn-secondary" onclick="logSupportCallAction('${user.uid}')">${t('action_log_call')}</button>` : ''}
+          ${window.kisanRoleStore.canActOnVerification(user.role,'FIELD_REFERRAL') && user.rawKycStatus === 'UNDER_REVIEW' && reviewLane(user) !== 'FIELD_REFERRAL' ? `<button class="btn btn-warning" onclick="openKycActionModal('${user.uid}', 'FIELD_REFERRAL')">Escalate field check</button>` : ''}
+          ${window.kisanRoleStore.canActOnVerification(user.role,'REMOTE_REVIEW') && reviewLane(user) === 'FIELD_REFERRAL' ? `<button class="btn btn-secondary" onclick="openKycActionModal('${user.uid}', 'REMOTE_REVIEW')">Return to remote desk</button>` : ''}
           ${canNote && user.rawKycStatus !== 'UNDER_REVIEW' ? `<button class="btn btn-secondary" onclick="markUnderReviewAction('${user.uid}')">${t('action_mark_under_review')}</button>` : ''}
           ${canCorrect ? `<button class="btn btn-warning" onclick="openKycActionModal('${user.uid}', 'CORRECTION_REQUIRED')">${t('action_request_correction')}</button>` : ''}
           ${canReject ? `<button class="btn btn-danger" onclick="openKycActionModal('${user.uid}', 'REJECT')">${t('action_reject')}</button>` : ''}
@@ -3414,7 +3459,9 @@
             ? ['business_name', 'buyer_type_other', 'business_reg_no', 'gstin', 'address', 'id_proof']
             : ['vehicle_category', 'vehicle_type_other', 'plate_number', 'driving_licence', 'rc_number', 'insurance', 'id_proof']);
 
-      titleEl.innerText = action === 'APPROVE' ? t('confirm_approve_title')
+      titleEl.innerText = action === 'FIELD_REFERRAL' ? 'Escalate unresolved field check'
+        : action === 'REMOTE_REVIEW' ? 'Return to central review'
+        : action === 'APPROVE' ? t('confirm_approve_title')
         : (action === 'REJECT' ? t('confirm_reject_title')
         : (action === 'CORRECTION_REQUIRED' ? t('action_request_correction')
         : (action === 'SUSPEND' ? t('action_suspend') : t('action_activate'))));
@@ -3455,6 +3502,10 @@
       const reason = (document.getElementById('kycActionReasonInput')?.value || '').trim();
       const checkedFields = Array.from(document.querySelectorAll('.kyc-corr-field:checked')).map(el => el.value);
 
+      if (['FIELD_REFERRAL','REMOTE_REVIEW'].includes(ctx.action) && !reason) {
+        showToast('Explain why this application needs the selected review route.');
+        return;
+      }
       if (ctx.action === 'REJECT' && !reason) {
         showToast(t('confirm_reject_reason_required'));
         return;

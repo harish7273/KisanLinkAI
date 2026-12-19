@@ -61,6 +61,12 @@ def get_user_full_profile(user_id: str):
 
         cursor.execute("SELECT * FROM verification_reviews WHERE user_id = ? ORDER BY created_at DESC LIMIT 10;", (user_id,))
         user["reviews"] = [dict(r) for r in cursor.fetchall()]
+        from .verification_routing import recommend_review
+        user["verification_route"] = recommend_review(user)
+        user["reviews"] = [r for r in user["reviews"] if not r["is_internal_note"]]
+        for review in user["reviews"]:
+            if review.get("action") in ("FIELD_REFERRAL", "REMOTE_REVIEW"):
+                review["notes"] = "Additional field check requested." if review["action"] == "FIELD_REFERRAL" else "Returned to central remote review."
         return user
 
 

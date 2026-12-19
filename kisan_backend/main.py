@@ -890,6 +890,8 @@ def get_kyc_queue(
             r["documents"] = [dict(d) for d in cursor.fetchall()]
             cursor.execute("SELECT * FROM verification_reviews WHERE user_id = ? ORDER BY created_at DESC LIMIT 20;", (r["id"],))
             r["reviews"] = [dict(rv) for rv in cursor.fetchall()]
+            from .verification_routing import recommend_review
+            r["verification_route"] = recommend_review(r)
         return rows
 
 class KycReviewRequest(BaseModel):
@@ -908,7 +910,7 @@ async def review_kyc(
 ):
     raw_action = req.action.upper().strip()
     action = "CORRECTION_REQUIRED" if raw_action == "NEEDS_INFO" else raw_action
-    allowed_actions = ("APPROVE", "REJECT", "CORRECTION_REQUIRED", "UNDER_REVIEW", "SUSPEND", "ACTIVATE", "ASSIGN_REVIEWER", "ADD_NOTE")
+    allowed_actions = ("APPROVE", "REJECT", "CORRECTION_REQUIRED", "UNDER_REVIEW", "SUSPEND", "ACTIVATE", "ASSIGN_REVIEWER", "ADD_NOTE", "FIELD_REFERRAL", "REMOTE_REVIEW")
     if action not in allowed_actions:
         raise HTTPException(status_code=400, detail=f"Unsupported verification action '{req.action}'.")
 
@@ -918,7 +920,7 @@ async def review_kyc(
         raise HTTPException(status_code=403, detail="SELF_APPROVAL_BLOCKED: Officers cannot review their own application.")
 
     review_note = (req.notes or req.reason or "").strip()
-    if action in ("REJECT", "CORRECTION_REQUIRED", "SUSPEND", "ADD_NOTE") and not review_note:
+    if action in ("REJECT", "CORRECTION_REQUIRED", "SUSPEND", "ADD_NOTE", "FIELD_REFERRAL", "REMOTE_REVIEW") and not review_note:
         raise HTTPException(status_code=400, detail=f"A detailed reason or note is required for action '{action}'.")
 
     with db_session() as conn:
@@ -931,8 +933,8 @@ async def review_kyc(
         target_role = user["role"]
         # Enforce strict staff role responsibility mapping
         if actor_role != "founder":
-            if target_role == "farmer" and actor_role != "field_verification_officer":
-                raise HTTPException(status_code=403, detail=f"Only Field Verification Officer or Founder may review farmer applications (got '{actor_role}').")
+            if target_role == "farmer" and actor_role not in ("field_verification_officer", "ops_manager"):
+                raise HTTPException(status_code=403, detail=f"Only Operations, Verification Officer or Founder may review farmer applications (got '{actor_role}').")
             elif target_role == "buyer" and actor_role != "ops_manager":
                 raise HTTPException(status_code=403, detail=f"Only Operations Manager or Founder may review buyer applications (got '{actor_role}').")
             elif target_role == "delivery_partner":
@@ -950,6 +952,11 @@ async def review_kyc(
                 raise HTTPException(status_code=400, detail="SUPPORT_CALL_REQUIRED: Support Agent verification call must be completed before Delivery Partner approval.")
 
         prev_status = user["kyc_status"]
+        if action in ("FIELD_REFERRAL", "REMOTE_REVIEW"):
+            if target_role != "farmer" or prev_status not in ("PENDING_VERIFICATION", "UNDER_REVIEW", "CORRECTION_REQUIRED", "NEEDS_INFO", "DOCS_SUBMITTED"):
+                raise HTTPException(status_code=400, detail="Routing requires an open farmer application.")
+            if action == "FIELD_REFERRAL" and prev_status != "UNDER_REVIEW":
+                raise HTTPException(status_code=400, detail="Complete an initial remote review before escalating to a field visit.")
         now = datetime.now(timezone.utc).isoformat()
         corr_fields_json = json.dumps(req.correction_fields) if req.correction_fields else None
 
@@ -969,7 +976,7 @@ async def review_kyc(
             is_ver = 0
             is_active = 1
             rej_text = review_note
-        elif action == "UNDER_REVIEW":
+        elif action in ("UNDER_REVIEW", "FIELD_REFERRAL", "REMOTE_REVIEW"):
             new_status = "UNDER_REVIEW"
             is_ver = 0
             is_active = 1
@@ -989,6 +996,10 @@ async def review_kyc(
             is_ver = user["is_verified"]
             is_active = user["is_active"]
             rej_text = user["rejection_reason"]
+
+        if action in ("FIELD_REFERRAL", "REMOTE_REVIEW"):
+            reviewer_id, reviewer_role = ("staff_field", "field_verification_officer") if action == "FIELD_REFERRAL" else ("staff_ops", "ops_manager")
+            cursor.execute("UPDATE users SET assigned_reviewer_id = ?, assigned_reviewer_role = ? WHERE id = ?;", (reviewer_id, reviewer_role, user_id))
 
         if action == "ASSIGN_REVIEWER":
             target_rev = (req.assigned_reviewer_id or "").strip() or actor_id
@@ -1036,7 +1047,7 @@ async def review_kyc(
             }.get(new_status, f"Verification {new_status}")
             record_notification(
                 cursor, user_id, target_role, notif_title,
-                review_note or f"Your verification status updated to {new_status.replace('_', ' ').lower()}.",
+                ("Your application needs an additional field check. An officer will contact you." if action == "FIELD_REFERRAL" else "Your application is with the central remote review desk." if action == "REMOTE_REVIEW" else review_note or f"Your verification status updated to {new_status.replace('_', ' ').lower()}."),
                 "kyc_update"
             )
 

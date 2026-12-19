@@ -150,12 +150,12 @@ const ROLES_DEFINITION = {
 
   field_officer: {
     id: "field_officer",
-    nameEn: "Field Verification Officer",
+    nameEn: "Verification Officer",
     nameTa: "கள சரிபார்ப்பு அதிகாரி",
     nameHi: "क्षेत्रीय सत्यापन अधिकारी",
     avatar: "role_field_officer",
     route: "#/admin/field-kyc",
-    descriptionEn: "Ground KYC audit, Land Patta deeds inspection, vehicle RC & farm geotagging.",
+    descriptionEn: "Remote evidence review and targeted field visits for unresolved farm applications.",
     descriptionTa: "நேரடி KYC சரிபார்ப்பு, பட்டா ஆவண ஆய்வு, வாகன பதிவு & நில வரைபட குறியீடு.",
     descriptionHi: "जमीनी केवाईसी सत्यापन, भूमि पट्टा दस्तावेज, वाहन आरसी एवं जियो-टैगिंग।",
     permissions: [
@@ -300,6 +300,9 @@ class KisanRoleStore {
     const act = String(actionName || "").toUpperCase();
     const role = this.currentRole;
 
+    if (["FIELD_REFERRAL", "REMOTE_REVIEW"].includes(act)) {
+      return r === "farmer" && ["super_admin", "ops_manager", "field_officer"].includes(role);
+    }
     if (act === "ADD_NOTE" || act === "UNDER_REVIEW") {
       return ["super_admin", "ops_manager", "field_officer", "support_agent"].includes(role);
     }
@@ -313,7 +316,7 @@ class KisanRoleStore {
     if (["APPROVE", "REJECT", "CORRECTION_REQUIRED"].includes(act)) {
       if (role === "super_admin") return true;
       if (role === "field_officer") return r === "farmer";
-      if (role === "ops_manager") return r === "buyer" || r === "partner" || r === "delivery_partner";
+      if (role === "ops_manager") return ["farmer", "buyer", "partner", "delivery_partner"].includes(r);
       return false;
     }
     return false;

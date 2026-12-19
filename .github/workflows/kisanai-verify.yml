@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/kisanai-verify.yml'
       - 'scripts/verify_railway_demo.py'
+      - 'kisan_backend/**'
+      - 'admin-web/**'
+      - 'lib/**'
   workflow_dispatch:
 
 permissions:
@@ -40,7 +43,7 @@ jobs:
       - name: Resolve Dart dependencies
         run: flutter pub get
       - name: Build Android APK for demo server
-        run: flutter build apk --release --dart-define=KISANAI_API_URL="$KISANAI_API_URL"
+        run: flutter build apk --release --build-number=22 --dart-define=KISANAI_API_URL="$KISANAI_API_URL"
       - uses: actions/upload-artifact@v4
         with:
           name: KisanAI-Railway-demo-apk
