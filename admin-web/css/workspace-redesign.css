@@ -80,3 +80,5 @@ html[data-theme=dark] #mainContent tbody tr:hover{background:var(--bg-surface-ho
 #transactionArchive header{background:#e5e9dd}
 #transactionArchive td{vertical-align:top}
 #marketMore,#historyMore{margin-top:12px}
+
+#marketMore[hidden],#historyMore[hidden]{display:none!important}

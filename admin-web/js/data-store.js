@@ -771,7 +771,7 @@ class KisanDataStore {
     switch (roleId) {
       case "super_admin":
         return [
-          { title: t("gmv_title", "Settled GMV (Zero Commission)"), value: `₹${Number(settledGmv).toLocaleString("en-IN")}`, delta: `${this.orders.length} Total Orders`, positive: true, icon: "nav_finance" },
+          { title: t("gmv_title", "Settled GMV (Zero Commission)"), value: `₹${Number(settledGmv).toLocaleString("en-IN")}`, delta: `${ov?.total_orders ?? this.orders.length} Total Orders`, positive: true, icon: "nav_finance" },
           { title: t("total_farmers_title", "Registered Farmers"), value: `${ov ? (ov.total_farmers ?? this.users.filter(u => u.role === "farmer").length) : this.users.filter(u => u.role === "farmer").length}`, delta: `${ov ? (ov.total_buyers ?? this.users.filter(u => u.role === "buyer").length) : this.users.filter(u => u.role === "buyer").length} Buyers · ${ov ? (ov.total_partners ?? this.users.filter(u => u.role === "partner").length) : this.users.filter(u => u.role === "partner").length} Partners`, positive: true, icon: "nav_users" },
           { title: t("cv_pass_title", "AI Quality Pass Rate"), value: `${ov ? ov.quality_pass_rate : 100}%`, delta: `${this.qualityScans.length} Audited Scans`, positive: true, icon: "nav_quality" },
           { title: t("pending_kyc_title", "Pending Verifications"), value: `${pendingKycCount}`, delta: t("verification_centre_title", "Verification Centre"), positive: pendingKycCount === 0, icon: "nav_kyc" }
