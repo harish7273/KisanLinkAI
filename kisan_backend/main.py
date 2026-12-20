@@ -68,10 +68,14 @@ if not os.environ.get("VERCEL"):
 def ensure_sample_bootstrap():
     """Populate sample data once if running in sample mode against a fresh DB container."""
     _ensure_ready()
+    from .market_history import start_market_sync
+    start_market_sync()
 
 # CORS configuration for GitHub Pages and cloud clients
 from .assisted import router as assisted_router
+from .market_history import router as market_history_router
 app.include_router(assisted_router)
+app.include_router(market_history_router)
 app.include_router(kyc_router)
 app.include_router(support_router)
 app.include_router(auth_router)
@@ -451,8 +455,9 @@ def get_crop_mandi_rates(crop_id: str):
             "direct_price": crop["direct_price"],
             "min_price": round(crop["base_mandi_price"] * 0.85, 2),
             "max_price": round(crop["base_mandi_price"] * 1.15, 2),
-            "trend": "UP",
-            "last_updated": datetime.now(timezone.utc).isoformat()
+            "trend": "UNKNOWN",
+            "last_updated": None,
+            "source": "Illustrative catalogue benchmark, not an official market observation"
         }
 
 # ============================================================
