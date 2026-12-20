@@ -46,3 +46,20 @@
 .workspace-dialog td,.workspace-dialog th{padding:11px 8px;border-bottom:1px solid #e6e9ee;text-align:left}
 @media(max-width:1050px){#sidebar{width:72px}#workspaceView{padding:16px}#mainContent .grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}.desk-actions{margin-bottom:12px}}
 @media(max-width:600px){.workspace-dialog .field-grid,.workspace-dialog .fee-cards{grid-template-columns:1fr}.workspace-dialog .body{padding:15px}#workspaceView{padding:12px}#mainContent .grid-4{gap:9px}.executive-hero{padding:18px!important}}
+
+/* Keep all header actions available at ordinary laptop widths. */
+#topBar{height:auto;min-height:72px;flex-wrap:wrap;padding-block:10px;overflow:visible}
+#topBar>div{min-width:0;flex-wrap:wrap}
+#topBar>div:first-child{flex:1 1 390px;gap:10px!important}
+#topBar>div:nth-child(2){flex:0 1 auto}
+#topBar>div:last-child{flex:0 1 auto;justify-content:flex-end}
+#mainContent .grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1500px){#mainContent .grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}#topBar>div:last-child{justify-content:flex-start}}
+@media(max-width:600px){#topBar{padding:9px;gap:8px}#topBar>div:first-child{flex-basis:100%}#topBar>div:last-child{gap:6px!important}#mainContent .grid-4{grid-template-columns:minmax(0,1fr)}}
+html[data-theme=dark] #sidebar,html[data-theme=dark] #topBar{background:var(--bg-surface);border-color:var(--border-hairline)}
+html[data-theme=dark] #mainContent{background:var(--bg-canvas)}
+html[data-theme=dark] #mainContent .kpi-luxury-card,html[data-theme=dark] .luxury-card:not(.executive-hero){background:var(--bg-surface);border-color:var(--border-hairline)!important}
+html[data-theme=dark] #mainContent .kpi-number,html[data-theme=dark] #mainContent .kpi-title{color:var(--text-primary)}
+html[data-theme=dark] #sidebar .nav-item-btn.active{background:#3b2c59;color:#ebdcff}
+html[data-theme=dark] #sidebar .nav-item-btn:hover{background:#29213b;color:#e4d8ff}
+html[data-theme=dark] #mainContent tbody tr:hover{background:var(--bg-surface-hover)}
