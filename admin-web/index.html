@@ -579,6 +579,8 @@
       background: #F4F4F5;
     }
   </style>
+<link rel="stylesheet" href="css/presentation.css?v=2">
+<link rel="stylesheet" href="css/workspace-redesign.css?v=2">
 </head>
 <body>
 
@@ -755,7 +757,9 @@
           </select>
 
           <!-- Refresh Data Button -->
-          <button id="btnRefreshData" onclick="refreshData()" class="btn btn-secondary" style="padding: 6px 12px; font-size: 12.5px;" title="Refresh live records">
+          <button type="button" class="btn btn-secondary" onclick="openAssistedWorkspace()" title="Assisted services">Assisted</button>
+<button type="button" id="marketOpen" aria-label="Daily market prices" title="Daily market prices">₹ <span>Market prices</span></button>
+<button id="btnRefreshData" onclick="refreshData()" class="btn btn-secondary" style="padding: 6px 12px; font-size: 12.5px;" title="Refresh live records">
             Refresh Data
           </button>
         </div>
@@ -1524,8 +1528,8 @@
       const escrowHeld = ov.escrow_held_amount ?? 0;
 
       container.innerHTML = `
-        <!-- Executive SaaS Header -->
-        <div class="luxury-card" style="padding: 24px 28px; margin-bottom: 22px;">
+        <!-- Executive workspace -->
+        <div class="luxury-card executive-hero">
           <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
             <div>
               <div class="status-pill ${!ds.isLiveConnected ? 'status-danger' : (ds.isProductionRealMode() ? 'status-success' : 'status-warning')}" style="margin-bottom: 8px;">
@@ -1548,7 +1552,12 @@
           </div>
         </div>
 
-        <!-- 4 Core KPI Cards -->
+        <div class="desk-actions">
+<button type="button" onclick="openAssistedWorkspace()">Assisted services</button>
+<button type="button" onclick="openDocumentCheck()">Document review assistant</button>
+<button type="button" onclick="openFeeWorkspace()">Fee model &amp; demo calculator</button>
+<button type="button" onclick="document.getElementById('marketOpen').click()">Daily market prices</button></div>
+<!-- 4 Core KPI Cards -->
         <div class="grid-4">
           ${kpis.map(k => `
             <div class="kpi-luxury-card">
@@ -3135,7 +3144,7 @@
             ${Array.isArray(user.correctionFields) && user.correctionFields.length ? `<div style="margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap;">${user.correctionFields.map(f => `<span class="status-pill status-warning" style="font-size: 10.5px;">${f}</span>`).join('')}</div>` : ''}
           </div>
 
-          ${user.verificationRoute && reviewLane(user) !== 'CLOSED' ? `<div style="padding:14px;border:1px solid var(--border-hairline);border-radius:12px"><b>Review recommendation</b><p style="font-size:12px;margin:8px 0">${({REMOTE_REVIEW:'Review submitted evidence remotely; confirm authenticity with the applicant.',CLARIFICATION:'Collect missing details remotely before deciding.',FIELD_REFERRAL:'Field check requested by an officer. Coordinate the visit by district.'})[reviewLane(user)] || 'Review evidence manually.'}</p><p style="font-size:12px;color:var(--text-secondary)">${(user.verificationRoute.checks || []).map(x=>({PHONE:'Phone verification',DOCUMENTS:'Document references',LOCATION:'District / village',FARM_PIN:'Farm location pin',SUPPORT_CALL:'Support call'})[x] || '').filter(Boolean).join(' · ')}</p></div>` : ''}
+          ${user.verificationRoute && reviewLane(user) !== 'CLOSED' ? `<div style="padding:14px;border:1px solid var(--border-hairline);border-radius:12px"><b>Automated evidence checks · Officer approval required</b><button type="button" class="btn btn-secondary" style="margin:8px 0" onclick="openDocumentCheck()">Check document image</button><p style="font-size:12px;margin:8px 0">${({REMOTE_REVIEW:'Review submitted evidence remotely; confirm authenticity with the applicant.',CLARIFICATION:'Collect missing details remotely before deciding.',FIELD_REFERRAL:'Field check requested by an officer. Coordinate the visit by district.'})[reviewLane(user)] || 'Review evidence manually.'}</p><p style="font-size:12px;color:var(--text-secondary)">${(user.verificationRoute.checks || []).map(x=>({PHONE:'Phone verification',DOCUMENTS:'Document references',LOCATION:'District / village',FARM_PIN:'Farm location pin',SUPPORT_CALL:'Support call',REQUIRED_EVIDENCE:'Required evidence missing',EVIDENCE_REVIEW:'Evidence requires review',FILE_TYPE:'Check file type',DUPLICATE_REFERENCE:'Repeated document reference'})[x] || '').filter(Boolean).join(' · ')}</p></div>` : ''}
           <!-- Submitted Profile & Assets Matrix -->
           <div style="padding: 16px; border-radius: 12px; border: 1px solid var(--border-hairline);">
             <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--text-muted); margin-bottom: 10px;">${t('submitted_profile_details')}</div>
@@ -3860,5 +3869,44 @@
       }, 2500);
     }
   </script>
+<dialog id="marketBoard" aria-labelledby="marketHeading">
+<header><button type="button" id="marketClose">Close</button><h2 id="marketHeading">Daily market prices</h2>
+<p id="marketNote"></p><input id="marketSearch" type="search" aria-label="Search crops" placeholder="Search by crop, category or location"></header>
+<div id="marketRows"></div></dialog>
+<script src="js/market-board.js?v=1"></script>
+<dialog class="workspace-dialog" id="assistedDialog" aria-labelledby="assistedHeading">
+<header><h2 id="assistedHeading">Assisted services</h2><button class="btn btn-secondary" id="assistedClose">Close</button></header>
+<div class="body"><p class="muted">Record a call or in-person request from a farmer, buyer or delivery partner. In demo mode, use fictional participant details only. An officer must verify identity and obtain confirmation before completing an account or transaction. Do not collect OTPs or banking PINs.</p>
+<form id="assistedForm">
+<div class="field-grid">
+<label>Participant name<input name="name" required maxlength="100" autocomplete="off"></label>
+<label>Contact number<input name="phone" required type="tel" pattern="[0-9+ ]{10,15}" maxlength="15"></label>
+<label>Role<select name="role"><option value="farmer">Farmer</option><option value="buyer">Buyer</option><option value="delivery_partner">Delivery partner</option></select></label>
+<label>District<input name="district" required maxlength="100"></label>
+<label>Channel<select name="channel"><option value="call">Phone call</option><option value="in_person">In person</option></select></label>
+<label>Request<select name="purpose"><option value="registration">Registration</option><option value="listing">List produce</option><option value="buying">Buy produce</option><option value="delivery">Delivery request</option><option value="account_help">Account help</option></select></label>
+</div>
+<label>Request details<textarea name="notes" id="assistedNotes" maxlength="400" rows="3"></textarea></label>
+<div style="display:flex;gap:8px;margin:8px 0 14px;align-items:center"><select id="assistedSpeechLanguage" aria-label="Dictation language" style="width:auto"><option value="ta-IN">Tamil</option><option value="en-IN">English</option><option value="hi-IN">Hindi</option></select><button id="assistedVoice" class="btn btn-secondary" type="button">Dictate notes</button></div>
+<label class="consent"><input type="checkbox" name="consent" required>Participant consent was obtained for recording this request.</label>
+<button class="btn btn-primary" id="assistedSave" type="submit" style="margin-top:14px">Save request</button>
+</form>
+<hr style="margin:22px 0;border:0;border-top:1px solid #ddd">
+<div style="display:flex;align-items:center;justify-content:space-between"><h3>Requests</h3><button class="btn btn-secondary" id="assistedRefresh">Refresh</button></div>
+<p class="muted" role="status" id="assistedStatus"></p><div id="assistedRows"></div>
+</div></dialog>
+<dialog class="workspace-dialog" id="feesDialog" aria-labelledby="feeHeading">
+<header><h2 id="feeHeading">Fee model &amp; demo calculator</h2><button class="btn btn-secondary" id="feesClose">Close</button></header>
+<div class="body"><p class="muted">All KisanAI service charges are zero in the demo. The figures below are a planning example; no payment or subscription will be activated.</p>
+<div class="field-grid"><label>Produce value in ₹<input id="feeProduce" type="number" min="0" value="3000"></label><label>Buyer-paid delivery in ₹<input id="feeFreight" type="number" min="0" value="200"></label></div>
+<div class="fee-cards"><div class="fee-card">Farmer receives<strong id="feeFarmer"></strong>Platform fee ₹0</div><div class="fee-card">Buyer pays<strong id="feeBuyer"></strong>Platform fee ₹0</div><div class="fee-card">Delivery partner gross<strong id="feeDriver"></strong>Platform fee ₹0</div></div>
+<h3>Proposed future pricing — inactive</h3>
+<table><thead><tr><th>Participant</th><th>Proposed charge</th><th>Example</th></tr></thead><tbody><tr><td>Farmer</td><td>1% on completed sale</td><td>Net <span id="proposedFarmer"></span></td></tr><tr><td>Buyer</td><td>Free basic purchasing</td><td>Optional business services</td></tr><tr><td>Delivery partner</td><td>Optional ₹20 active-day plan</td><td>Only after validating regular demand</td></tr><tr><td>KisanAI</td><td>Illustrative farmer fee revenue</td><td id="proposedRevenue"></td></tr></tbody></table>
+<p class="muted">Delivery vehicle costs, field assistance and office expenses still require pilot validation. This example excludes tax and other costs.</p></div></dialog>
+<script src="js/assisted-workspace.js?v=2"></script>
+<dialog class="workspace-dialog" id="documentCheckDialog" aria-labelledby="docCheckHeading"><header><h2 id="docCheckHeading">Document review assistant</h2><button class="btn btn-secondary" id="documentClose">Close</button></header>
+<div class="body"><p class="muted">With the applicant's consent, choose a document image to check readability. The image is processed in this browser and is not saved or sent. OCR runs only when the browser has on-device text detection.</p>
+<label>Document image<input type="file" id="documentFile" accept="image/jpeg,image/png,image/webp"></label><label style="margin-top:12px">Expected name (optional)<input id="expectedName" maxlength="100" autocomplete="off"></label><button id="documentRun" class="btn btn-primary" style="margin:16px 0">Review image</button><ul id="documentCheckOutput" role="status" style="padding-left:22px;line-height:1.8"></ul></div></dialog><script src="js/document-review.js?v=1"></script>
+
 </body>
 </html>

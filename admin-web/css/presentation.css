@@ -1,0 +1,25 @@
+#authScreen{background:linear-gradient(105deg,rgba(6,32,28,.79),rgba(7,39,38,.24)),url('../assets/images/hero_banner.jpg') center/cover!important;overflow:auto}
+#authScreen>div{margin:auto;box-shadow:0 24px 75px #061b2c50!important;max-height:calc(100dvh - 40px);overflow:auto}
+#authScreen input:focus,#marketSearch:focus{outline:3px solid #5fc7a966;border-color:#12826b!important}
+#sidebar{box-shadow:3px 0 24px #193d3708}
+#sidebar .nav-item-btn.active{background:#e2f5ec;color:#075a46;box-shadow:inset 3px 0 #118461}
+#sidebar .nav-item-btn:hover{background:#eef6f5;color:#154337}
+#mainContent{background:linear-gradient(140deg,#f0f7f5,#f7f8fc 50%)}
+#topBar{box-shadow:0 2px 16px #06352c09}
+#mainContent .kpi-luxury-card{border-radius:17px;border:1px solid #dae9e5;box-shadow:0 4px 14px #1a483b08;background:linear-gradient(125deg,#fff 64%,#f1fbf5)}
+#mainContent .kpi-number{font-variant-numeric:tabular-nums;letter-spacing:-.035em;color:#124435}
+#mainContent .kpi-luxury-card:nth-child(even){background:linear-gradient(125deg,#fff 65%,#f4f1ff)}
+#mainContent .kpi-luxury-card:nth-child(even) .kpi-number{color:#503987}
+#mainContent tbody tr:hover{background:#f1f8f5}
+#marketOpen{background:#08634c;color:white;border:0;padding:8px 12px;border-radius:9px;white-space:nowrap;cursor:pointer;font-weight:600}
+#marketBoard{width:min(640px,92vw);max-height:84dvh;padding:0;border:0;border-radius:20px;margin:auto;color:#183a36;background:white;box-shadow:0 22px 80px #071e2444;overflow:auto}
+#marketBoard::backdrop{background:#0b242c88;backdrop-filter:blur(4px)}
+#marketBoard header{position:sticky;top:0;background:#f2faf7;padding:22px;border-bottom:1px solid #d9e9e4}
+#marketBoard button{float:right;cursor:pointer;border:1px solid #b2cfc6;border-radius:8px;padding:7px 11px;background:white;color:#164337}
+#marketBoard h2{font-size:22px;margin:0 0 9px}
+#marketBoard p{font-size:14px;line-height:1.5}
+#marketSearch{width:100%;padding:12px;background:white;border:1px solid #cadcd7;border-radius:10px;margin-top:13px;color:#142c28}
+#marketRows>div{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 22px;border-bottom:1px solid #edf2f1;font-size:15px}
+#marketRows small{display:block;color:#57736b;margin-top:4px}
+#marketRows strong{color:#08634c;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:1050px){#marketOpen span{display:none}#topBar{overflow-x:auto}#marketOpen{padding:8px}}

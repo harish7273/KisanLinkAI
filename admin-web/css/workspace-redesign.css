@@ -1,0 +1,48 @@
+/* KisanAI operations workspace — white canvas, violet navigation, evergreen actions. */
+:root:not([data-theme=dark]){--bg-canvas:#f4f6fa;--bg-surface:#fff;--bg-surface-subtle:#f5f3fb;--text-primary:#24223d;--text-secondary:#595d74;--text-muted:#64708a;--btn-primary-bg:#52418c;--btn-primary-hover:#423171;--border-hairline:#e2e5ee;--border-default:#e2e5ee;--sidebar-width:252px;--header-height:72px}
+#sidebar{background:#fff;border-right:1px solid #e4e3ed;box-shadow:0 12px 30px #3025550a}
+#sidebar .brand-header{padding:24px 18px 18px}
+#sidebar .nav-list{padding:14px 12px;gap:5px;max-height:calc(100dvh - 244px)}
+#sidebar .nav-item-btn{padding:12px 14px;border-radius:11px;font-weight:650;font-size:13px}
+#sidebar .nav-item-btn.active{background:#eee8ff;color:#513592;box-shadow:inset 4px 0 #7752bc}
+#sidebar .nav-item-btn:hover{background:#f5f1fb;color:#503b86}
+#topBar{padding-inline:24px;background:#fff;border-color:#e2e5ee;gap:12px;}
+#mainContent{background:#f4f6fa}
+#workspaceView{padding:24px 28px 48px;scroll-padding-top:22px}
+.luxury-card,.kpi-luxury-card{border-radius:16px!important;border:1px solid #e3e7eb!important;box-shadow:0 7px 22px #42396f08!important}
+#mainContent .kpi-luxury-card{background:#fff;border-top:3px solid #6b55ac!important;padding:18px!important}
+#mainContent .kpi-luxury-card:nth-child(even){background:#fff;border-top-color:#1a9575!important}
+#mainContent .kpi-number{font-size:clamp(22px,2.2vw,34px);color:#33265c}
+#mainContent .kpi-luxury-card:nth-child(even) .kpi-number{color:#12664f}
+#mainContent .kpi-title{color:#62647a;font-weight:700;letter-spacing:0}
+#mainContent .grid-4{gap:16px}
+#mainContent .executive-hero{color:#fff;padding:25px 28px;position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(100deg,#173e34 8%,#203a4bf2 55%,#54427d80),url('../assets/images/hero_banner.jpg') center 48%/cover;border:0!important;border-radius:20px!important;margin-bottom:22px}
+.executive-hero h2,.executive-hero p{color:#fff!important}
+.executive-hero h2{font-size:29px!important;line-height:1.17}
+.executive-hero .btn-secondary{background:#fff!important;color:#215449!important;border-color:#fff!important}
+.executive-hero .btn-primary{background:#54b999!important;color:#103d31!important;border:none}
+.desk-actions{display:flex;gap:10px;margin:0 0 18px;flex-wrap:wrap}
+.desk-actions button{border:1px solid #e0deec;background:white;color:#433476;cursor:pointer;padding:10px 15px;border-radius:12px;font-weight:700}
+.desk-actions button:hover{background:#ede7f9}
+.workspace-dialog{width:min(820px,94vw);max-height:88dvh;color:#25213c;background:#fff;margin:auto;border:0;border-radius:22px;padding:0;box-shadow:0 25px 90px #130e3a55;overflow:auto}
+.workspace-dialog::backdrop{background:#191534aa;backdrop-filter:blur(4px)}
+.workspace-dialog header{padding:22px;background:#f1eef9;border-bottom:1px solid #e4deee;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:1}
+.workspace-dialog h2{font-size:22px;margin:0;color:#3e2d6c}
+.workspace-dialog header button{margin-left:auto}
+.workspace-dialog .body{padding:22px;}
+.workspace-dialog .muted{color:#657087;font-size:13px;line-height:1.55}
+.workspace-dialog .field-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin:15px 0}
+.workspace-dialog label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:650}
+.workspace-dialog input,.workspace-dialog select,.workspace-dialog textarea{border:1px solid #d9dce8;border-radius:10px;padding:10px;color:#272541;background:#fff;font:inherit;width:100%}
+.workspace-dialog .consent{flex-direction:row;align-items:flex-start;font-weight:500}
+.workspace-dialog input[type=checkbox]{width:auto}
+.workspace-dialog .request{padding:13px 0;border-bottom:1px solid #e8e8f0;display:grid;grid-template-columns:1fr auto;gap:8px}
+.workspace-dialog .request p{margin:4px 0;color:#6a6a7d;font-size:12px}
+.workspace-dialog .request select{width:145px;max-width:40vw}
+.workspace-dialog .fee-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0}
+.workspace-dialog .fee-card{padding:16px;border-radius:14px;background:#f1f8f4;border:1px solid #dce9df}
+.workspace-dialog .fee-card strong{display:block;font-size:26px;color:#17694e;margin:5px 0}
+.workspace-dialog table{width:100%;font-size:13px}
+.workspace-dialog td,.workspace-dialog th{padding:11px 8px;border-bottom:1px solid #e6e9ee;text-align:left}
+@media(max-width:1050px){#sidebar{width:72px}#workspaceView{padding:16px}#mainContent .grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}.desk-actions{margin-bottom:12px}}
+@media(max-width:600px){.workspace-dialog .field-grid,.workspace-dialog .fee-cards{grid-template-columns:1fr}.workspace-dialog .body{padding:15px}#workspaceView{padding:12px}#mainContent .grid-4{gap:9px}.executive-hero{padding:18px!important}}

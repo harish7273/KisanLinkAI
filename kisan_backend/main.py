@@ -70,6 +70,8 @@ def ensure_sample_bootstrap():
     _ensure_ready()
 
 # CORS configuration for GitHub Pages and cloud clients
+from .assisted import router as assisted_router
+app.include_router(assisted_router)
 app.include_router(kyc_router)
 app.include_router(support_router)
 app.include_router(auth_router)
