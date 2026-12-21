@@ -89,7 +89,7 @@ def fetch_state(state):
     try:
         # Pagination is bounded; retry subsequent days without overwriting history.
         for offset in range(0,10000,500):
-            query = urlencode({"api-key": key,"format":"json","filters[state]":state,
+            query = urlencode({"api-key": key,"format":"json","filters[state.keyword]":state,
                                "offset":offset,"limit":500})
             with urlopen(RESOURCE+"?"+query,timeout=20) as response:
                 body=json.load(response)
@@ -100,9 +100,11 @@ def fetch_state(state):
             if not batch or len(batch)<500:
                 good = True
                 break
-    except Exception:
-        # Never log the URL or API key. Keep the previous observations.
-        pass
+    except Exception as exc:
+        # Log only safe diagnostics, never the request URL or API key.
+        code = getattr(exc, "code", None)
+        print(f"Market sync failed for {state}: {type(exc).__name__}" +
+              (f" HTTP {code}" if isinstance(code, int) else ""), flush=True)
     finally:
         with db_session() as conn:
             ensure_tables(conn)
