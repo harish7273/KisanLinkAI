@@ -5,7 +5,7 @@ import json
 import threading
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from fastapi import APIRouter, Depends, HTTPException, Query
 from .database import db_session
 from .auth import get_optional_principal, require_staff_roles
@@ -83,7 +83,7 @@ def store_records(records, state):
 def fetch_state(state):
     key = os.environ.get("AGMARKNET_API_KEY","").strip()
     if not key:
-        return
+        return False
     records = 0
     good = False
     try:
@@ -91,8 +91,16 @@ def fetch_state(state):
         for offset in range(0,10000,500):
             query = urlencode({"api-key": key,"format":"json","filters[state.keyword]":state,
                                "offset":offset,"limit":500})
-            with urlopen(RESOURCE+"?"+query,timeout=20) as response:
-                body=json.load(response)
+            # Use the documented exact filter and allow the government API time to respond.
+            request = Request(RESOURCE+"?"+query, headers={"Accept":"application/json", "User-Agent":"KisanAI/1.0 (market price sync)"})
+            for attempt in range(2):
+                try:
+                    with urlopen(request,timeout=60) as response:
+                        body=json.load(response)
+                    break
+                except (TimeoutError, OSError):
+                    if attempt or _stop.wait(3):
+                        raise
             batch=body.get("records")
             if not isinstance(batch,list):
                 raise ValueError("Source unavailable")
@@ -112,6 +120,7 @@ def fetch_state(state):
                 ON CONFLICT(state) DO UPDATE SET checked_at=excluded.checked_at,
                 status=excluded.status,records=excluded.records""",
                 (state,datetime.now(timezone.utc).isoformat(),"ok" if good and records else "partial_or_unavailable",records))
+    return bool(good and records)
 
 
 def start_market_sync():
@@ -120,15 +129,15 @@ def start_market_sync():
         return
     def loop():
         while not _stop.is_set():
+            successful = False
             if _lock.acquire(blocking=False):
                 try:
-                    for state in STATES:
-                        fetch_state(state)
+                    successful = all([fetch_state(state) for state in STATES])
                 except Exception:
                     pass
                 finally:
                     _lock.release()
-            _stop.wait(6*3600)
+            _stop.wait(6*3600 if successful else 15*60)
     if _worker is None or not _worker.is_alive():
         _worker = threading.Thread(target=loop,daemon=True,name="market-sync")
         _worker.start()
