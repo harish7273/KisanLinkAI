@@ -580,7 +580,7 @@
     }
   </style>
 <link rel="stylesheet" href="css/presentation.css?v=2">
-<link rel="stylesheet" href="css/workspace-redesign.css?v=9">
+<link rel="stylesheet" href="css/workspace-redesign.css?v=12">
 </head>
 <body>
 
@@ -589,7 +589,7 @@
     <div style="width: 100%; max-width: 440px; background: #FFFFFF; border: 1px solid var(--border-hairline); border-radius: 20px; box-shadow: 0 16px 48px rgba(0,0,0,0.06); padding: 36px 32px; font-family: -apple-system, BlinkMacSystemFont, sans-serif;">
       <div style="display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 28px;">
         <div style="width: 52px; height: 52px; border-radius: 14px; background: #111113; display: flex; align-items: center; justify-content: center; margin-bottom: 14px; box-shadow: 0 4px 14px rgba(0,0,0,0.12);">
-          <img src="assets/icons/kisan_logo.svg?v=3" alt="KisanAI" width="36" height="36" style="border-radius: 8px;" />
+          <img src="assets/icons/kisan_logo.svg?v=leaf4" alt="KisanAI" width="36" height="36" style="border-radius: 8px;" />
         </div>
         <h2 style="font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary); margin: 0;">KisanAI Enterprise Staff Portal</h2>
         <p style="font-size: 12px; color: var(--text-secondary); margin-top: 6px;">Directorate Operational Telematics &amp; Governance</p>
@@ -653,7 +653,7 @@
       <div>
         <!-- Brand Header with Real SVG Logo -->
         <div class="brand-header">
-          <img src="assets/icons/kisan_logo.svg?v=3" alt="KisanAI" width="34" height="34" style="border-radius: 8px;" />
+          <img src="assets/icons/kisan_logo.svg?v=leaf4" alt="KisanAI" width="34" height="34" style="border-radius: 8px;" />
           <div class="brand-title-wrap">
             <h1 class="brand-name">KisanAI</h1>
             <p style="font-size: 11px; color: var(--text-secondary); font-weight: 500;" id="appSubtitle">Enterprise Operations Deck • Cloud Node</p>
@@ -1528,6 +1528,8 @@
       container.innerHTML = `
         <!-- Executive workspace -->
         <div class="luxury-card executive-hero">
+          <div class="farmStage" aria-hidden="true"><div class="farmLand"><div class="plots"></div><div class="road"></div><div class="van"></div><div class="barn"></div><div class="orchard"></div></div></div>
+          <button class="motionSwitch" aria-label="Pause animation" onclick="const paused=this.parentNode.classList.toggle('paused');this.textContent=paused?'▶':'Ⅱ';this.setAttribute('aria-label',paused?'Play animation':'Pause animation')">Ⅱ</button>
           <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
             <div>
               <div class="status-pill ${!ds.isLiveConnected ? 'status-danger' : (ds.isProductionRealMode() ? 'status-success' : 'status-warning')}" style="margin-bottom: 8px;">
@@ -1546,7 +1548,8 @@
               <button class="btn btn-secondary" onclick="navigateTo('#/admin/orders')">${t('nav_orders')}</button>
               <button class="btn btn-secondary" onclick="exportFinanceCsv()">${t('action_export')}</button>
               <button class="btn btn-primary" onclick="verifyAuditIntegrityAction()">${t('action_audit')}</button>
-            </div>
+            <button class="btn btn-secondary" onclick="document.getElementById('marketOpen').click()">₹ ${['சந்தை விலை','मंडी भाव','Market prices'][document.getElementById('langSelect').selectedIndex===1?0:document.getElementById('langSelect').selectedIndex===2?1:2]}</button>
+              </div>
           </div>
         </div>
 
@@ -3865,7 +3868,7 @@
       container.innerHTML = '';
       const toast = document.createElement('div');
       toast.className = 'toast';
-      toast.innerHTML = `<img src="assets/icons/kisan_logo.svg?v=3" width="16" height="16" /><span>${msg}</span>`;
+      toast.innerHTML = `<img src="assets/icons/kisan_logo.svg?v=leaf4" width="16" height="16" /><span>${msg}</span>`;
       container.appendChild(toast);
       setTimeout(() => {
         toast.style.opacity = '0';
