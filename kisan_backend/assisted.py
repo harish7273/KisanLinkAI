@@ -12,7 +12,7 @@ from .config import DATA_MODE
 from .state_machine import record_audit_log
 
 router=APIRouter(prefix="/api/v1/admin/assisted",tags=["Assisted access"])
-staff_access=require_staff_roles(["super_admin","ops_manager","support_agent","field_officer"])
+staff_access=require_staff_roles(["super_admin","ops_manager","support_agent","field_officer","ai_review"])
 
 def ensure_table(conn):
     conn.execute("""CREATE TABLE IF NOT EXISTS assisted_requests (

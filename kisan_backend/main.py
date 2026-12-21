@@ -576,6 +576,7 @@ def get_staff_role_matrix(staff: Dict[str, Any] = Depends(require_staff_auth)):
             "founder": ["ALL_ACCESS", "APPROVE_FARMER", "APPROVE_BUYER", "APPROVE_PARTNER", "RESET_DEMO", "RELEASE_PAYOUT", "AUDIT_VIEW", "PLATFORM_CONTROLS"],
             "ops_manager": ["DISPATCH_MANAGE", "APPROVE_BUYER", "APPROVE_PARTNER", "ASSIGN_REVIEWER", "RESOLVE_DISPUTE", "RESET_DEMO"],
             "field_verification_officer": ["APPROVE_FARMER", "KYC_GPS_CHECK", "ADD_NOTE"],
+            "ai_review": ["APPROVE_FARMER", "KYC_GPS_CHECK", "ADD_NOTE", "VIEW_TICKETS", "PARTNER_SUPPORT_CALL", "SCAN_REVIEW"],
             "support_agent": ["VIEW_TICKETS", "REPLY_TICKETS", "PARTNER_SUPPORT_CALL", "REQUEST_CORRECTION", "ADD_NOTE"],
             "quality_agronomist": ["SCAN_REVIEW", "AGMARK_RULES", "HITL_OVERRIDE"],
             "finance_officer": ["VIEW_LEDGER", "RELEASE_PAYOUT", "EXPORT_GST_CSV"],
@@ -938,14 +939,19 @@ async def review_kyc(
             raise HTTPException(status_code=404, detail="User not found")
 
         target_role = user["role"]
+        if actor_role == "ai_review":
+            if target_role == "farmer" and action not in ("APPROVE", "REJECT", "CORRECTION_REQUIRED", "UNDER_REVIEW", "ADD_NOTE", "FIELD_REFERRAL", "REMOTE_REVIEW"):
+                raise HTTPException(status_code=403, detail="AI review desk cannot suspend or assign accounts.")
+            if target_role == "buyer" and action not in ("UNDER_REVIEW", "ADD_NOTE"):
+                raise HTTPException(status_code=403, detail="Buyer approval remains with Operations.")
         # Enforce strict staff role responsibility mapping
         if actor_role != "founder":
-            if target_role == "farmer" and actor_role not in ("field_verification_officer", "ops_manager"):
+            if target_role == "farmer" and actor_role not in ("field_verification_officer", "ops_manager", "ai_review"):
                 raise HTTPException(status_code=403, detail=f"Only Operations, Verification Officer or Founder may review farmer applications (got '{actor_role}').")
-            elif target_role == "buyer" and actor_role != "ops_manager":
+            elif target_role == "buyer" and actor_role not in ("ops_manager", "ai_review"):
                 raise HTTPException(status_code=403, detail=f"Only Operations Manager or Founder may review buyer applications (got '{actor_role}').")
             elif target_role == "delivery_partner":
-                if actor_role == "support_agent":
+                if actor_role in ("support_agent", "ai_review"):
                     if action not in ("UNDER_REVIEW", "CORRECTION_REQUIRED", "ADD_NOTE"):
                         raise HTTPException(status_code=403, detail="Support Agents may only place partners under review, request corrections, log calls, or add notes. Ops Manager approval required.")
                 elif actor_role != "ops_manager":

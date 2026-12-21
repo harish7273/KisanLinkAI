@@ -1,3 +1,4 @@
+import os
 import time
 import uuid
 import hmac
@@ -357,7 +358,7 @@ def require_staff_auth(authorization: Optional[str] = Header(None)) -> Dict[str,
 def require_staff_roles(allowed_roles: List[str]):
     def _dep(staff: Dict[str, Any] = Depends(require_staff_auth)) -> Dict[str, Any]:
         s_role = staff.get("staff_role", "")
-        if s_role == "founder" or s_role in allowed_roles:
+        if s_role == "founder" or s_role in {STAFF_ROLE_ALIAS_MAP.get(r, r) for r in allowed_roles}:
             return staff
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -476,7 +477,7 @@ def staff_login(req: StaffLoginRequest):
             sha256_legacy = hashlib.sha256(req.password.encode("utf-8")).hexdigest()
             if verify_password(req.password, stored_hash) or hmac.compare_digest(sha256_legacy, stored_hash):
                 login_failed = False
-            elif DATA_MODE == "sample" and req.password == "KisanAI@Office2026!":
+            elif DATA_MODE == "sample" and DEMO_OPEN and bool(os.environ.get("KISANAI_DEMO_PASSWORD")) and hmac.compare_digest(req.password, os.environ["KISANAI_DEMO_PASSWORD"]):
                 login_failed = False
             else:
                 login_failed = True
@@ -540,7 +541,9 @@ def get_demo_staff_session(role: str = Query("founder")):
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Demo session switcher is disabled when DEMO_OPEN=false or DATA_MODE=real."
         )
-    canonical_staff_role = STAFF_ROLE_ALIAS_MAP.get(role, "founder")
+    canonical_staff_role = "field_verification_officer" if role == "ai_review" else STAFF_ROLE_ALIAS_MAP.get(role)
+    if not canonical_staff_role:
+        raise HTTPException(status_code=400, detail="Unknown staff demo role")
     with db_session() as conn:
         cursor = conn.cursor()
         cursor.execute("""
@@ -554,10 +557,11 @@ def get_demo_staff_session(role: str = Query("founder")):
         if not staff:
             raise HTTPException(status_code=404, detail="Staff demo profile not found")
 
+        session_role = "ai_review" if role == "ai_review" else staff["staff_role"]
         token = create_jwt({
             "user_id": staff["id"],
             "role": "staff",
-            "staff_role": staff["staff_role"],
+            "staff_role": session_role,
             "name": staff["name"],
             "department": staff["department"]
         })
@@ -570,7 +574,7 @@ def get_demo_staff_session(role: str = Query("founder")):
                 "name": staff["name"],
                 "email": staff["email"],
                 "role": "staff",
-                "staff_role": staff["staff_role"],
+                "staff_role": session_role,
                 "department": staff["department"],
                 "permissions": json.loads(staff["permissions"])
             }
@@ -1107,7 +1111,7 @@ def login_mobile_user(req: MobilePasswordLoginRequest):
 
         stored_hash = user_row["password_hash"] or ""
         if not stored_hash:
-            if DATA_MODE == "sample" and req.password == "KisanAI@Demo123":
+            if DATA_MODE == "sample" and DEMO_OPEN and bool(os.environ.get("KISANAI_DEMO_PASSWORD")) and hmac.compare_digest(req.password, os.environ["KISANAI_DEMO_PASSWORD"]):
                 pass
             else:
                 raise HTTPException(status_code=401, detail="Password login is not configured for this account. Use OTP login.")

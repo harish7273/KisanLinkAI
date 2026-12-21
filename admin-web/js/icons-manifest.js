@@ -70,13 +70,11 @@ class KisanIcons {
   }
 
   static getRoleAvatar(roleId, size = 32) {
-    let key = "role_super_admin";
-    if (roleId === "ops_manager") key = "role_ops_manager";
-    else if (roleId === "support_agent") key = "role_support_agent";
-    else if (roleId === "quality_officer") key = "role_quality_officer";
-    else if (roleId === "finance_officer") key = "role_finance_officer";
-    else if (roleId === "field_officer") key = "role_field_officer";
-    return `<img src="${KISAN_ICONS[key]}" alt="${roleId}" width="${size}" height="${size}" class="role-avatar-img" style="border-radius: 50%; display: inline-block; vertical-align: middle;" />`;
+    const keys = {super_admin:"nav_executive", ops_manager:"nav_fleet", ai_review:"nav_quality",
+      finance_officer:"nav_finance", support_agent:"nav_support", quality_officer:"nav_quality", field_officer:"nav_kyc"};
+    const key = keys[roleId] || "nav_users";
+    return `<span class="staff-role-icon staff-role-${roleId}" style="width:${size}px;height:${size}px" aria-hidden="true"><img src="${KISAN_ICONS[key]}" alt="" width="${Math.round(size*.6)}" height="${Math.round(size*.6)}"></span>`;
+
   }
 
   static getVehicleIcon(vehicleString = "", size = 38) {

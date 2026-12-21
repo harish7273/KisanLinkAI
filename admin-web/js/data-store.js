@@ -804,6 +804,7 @@ class KisanDataStore {
           { title: t("reconciliation_title", "Reconciled Orders"), value: `${this.reconciliationRows.length}`, delta: "Double-Entry Verified", positive: true, icon: "nav_audit" },
           { title: t("escrow_held_title", "Escrow Held Amount"), value: `₹${Number(ov ? (ov.escrow_held_amount || 0) : 0).toLocaleString("en-IN")}`, delta: "Produce 0% GST", positive: true, icon: "nav_executive" }
         ];
+      case "ai_review":
       case "field_officer":
         const farmerPending = kycSource.filter(u => u.role === "farmer" && this._isPendingVerificationStatus(u.kycStatus)).length;
         const farmerApproved = kycSource.filter(u => u.role === "farmer" && u.kycStatus === "approved").length;

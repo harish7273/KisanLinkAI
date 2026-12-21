@@ -82,3 +82,25 @@ html[data-theme=dark] #mainContent tbody tr:hover{background:var(--bg-surface-ho
 #marketMore,#historyMore{margin-top:12px}
 
 #marketMore[hidden],#historyMore[hidden]{display:none!important}
+/* Presentation refinement: warm ivory, deep ink and distinct operations accents. */
+:root:not([data-theme=dark]){--bg-canvas:#f2f0e8;--bg-surface:#faf9f3;--text-primary:#302944;--text-secondary:#55576a;--border-hairline:#e1dfd5;--border-default:#e1dfd5}
+html:not([data-theme=dark]) #mainContent{background:#f2f0e8}
+html:not([data-theme=dark]) #sidebar,html:not([data-theme=dark]) #topBar{background:#fbfaf5}
+html:not([data-theme=dark]) #mainContent .kpi-luxury-card,html:not([data-theme=dark]) .luxury-card:not(.executive-hero){background:#fdfcf6}
+.staff-role-icon{display:inline-grid;place-items:center;flex:none;border-radius:12px;background:#e7e5f3;border:1px solid #d8d3e9;box-shadow:0 4px 9px #24203814}
+.staff-role-ops_manager{background:#dcece5;border-color:#bbd7c9}
+.staff-role-ai_review,.staff-role-quality_officer,.staff-role-field_officer{background:#e2edf0;border-color:#c2dadd}
+.staff-role-finance_officer{background:#f4e6cf;border-color:#e9d3ae}
+.role-dropdown-item{width:100%;text-align:left;cursor:pointer;background:transparent;border:1px solid transparent;font:inherit;border-radius:13px;padding:13px!important;transition:background .18s,border-color .18s,transform .18s}
+.role-dropdown-item:hover,.role-dropdown-item:focus-visible{background:#e9ece3;border-color:#d1d6c8;outline:none;transform:translateX(2px)}
+.role-dropdown-item.active{background:#e9e7f3;border-color:#d5cde8}
+.role-dropdown-menu{max-width:min(440px,calc(100vw - 30px));max-height:72vh;overflow:auto}
+#mainContent .executive-hero{background:linear-gradient(100deg,#143e32 5%,#233c4fe8 45%,#52447a70),url('../assets/images/hero_banner.jpg') center 48%/cover;box-shadow:0 12px 26px #1b39312b!important}
+.executive-hero h2{animation:hero-reveal .65s cubic-bezier(.18,.75,.28,1) both}
+@keyframes hero-reveal{from{transform:translateY(10px);opacity:0}to{transform:translateY(0);opacity:1}}
+#mainContent .kpi-luxury-card{transition:transform .2s,box-shadow .2s}
+@media (hover:hover){#mainContent .kpi-luxury-card:hover{transform:translateY(-3px);box-shadow:0 14px 25px #342b5420!important}}
+[data-theme=dark] .staff-role-icon{background:#343448;border-color:#5b5571}
+[data-theme=dark] .role-dropdown-item.active{background:#342e48;border-color:#55486b}
+[data-theme=dark] .role-dropdown-item:hover{background:#333d3a;border-color:#596e62}
+@media(prefers-reduced-motion:reduce){.executive-hero h2{animation:none}.role-dropdown-item,#mainContent .kpi-luxury-card{transition:none;transform:none!important}}

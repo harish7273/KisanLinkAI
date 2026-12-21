@@ -182,7 +182,7 @@ class PartnerCallRequest(BaseModel):
 @router.post("/kyc/{user_id}/support-call")
 async def log_partner_support_call(user_id: str, req: PartnerCallRequest, staff: Dict[str, Any] = Depends(require_staff_auth)):
     s_role = staff.get("staff_role", "")
-    if s_role not in ("founder", "support_agent", "ops_manager"):
+    if s_role not in ("founder", "support_agent", "ops_manager", "ai_review"):
         raise HTTPException(status_code=403, detail="Only Support Agents, Ops Manager, or Founder can log partner verification calls.")
 
     outcome = req.call_outcome.upper()
@@ -585,8 +585,8 @@ def checkout_orders(req: CheckoutRequest):
             deliv_fee = 450.0 if req.fulfillment_mode == "branch_b_partner" else 0.0
             tot_amt = produce_tot + deliv_fee
             init_status = "ACCEPTED"
-            d_otp = _gen_otp("4821")
-            p_otp = _gen_otp("1923")
+            d_otp = _gen_otp("random")
+            p_otp = _gen_otp("random")
 
             cursor.execute("""
                 INSERT INTO orders (
@@ -989,8 +989,8 @@ def process_offline_sync_batch(items: List[OfflineMutationItem]):
                             id, order_number, buyer_id, crop_id, agreed_price, quantity, unit,
                             total_amount, produce_total, delivery_fee, fulfillment_mode, status, payment_status,
                             drop_location_id, delivery_otp, pickup_otp, is_seed, created_at, updated_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, 'kg', ?, ?, ?, ?, 'DEMAND_POSTED', 'ESCROW_RESERVED', ?, '4821', '1923', 0, ?, ?);
-                    """, (server_id, server_id, item.user_id, p.get("crop_id", "crop_001"), price, qty, prod_tot + deliv_fee, prod_tot, deliv_fee, p.get("delivery_mode", "delivery_partner"), p.get("destination_location_id", "loc_cbe_central"), now, now))
+                        ) VALUES (?, ?, ?, ?, ?, ?, 'kg', ?, ?, ?, ?, 'DEMAND_POSTED', 'ESCROW_RESERVED', ?, ?, ?, 0, ?, ?);
+                    """, (server_id, server_id, item.user_id, p.get("crop_id", "crop_001"), price, qty, prod_tot + deliv_fee, prod_tot, deliv_fee, p.get("delivery_mode", "delivery_partner"), p.get("destination_location_id", "loc_cbe_central"), _gen_otp("random"), _gen_otp("random"), now, now))
 
                 cursor.execute("""
                     INSERT INTO offline_sync_receipts (client_mutation_id, user_id, action_type, server_entity_id, synced_at)

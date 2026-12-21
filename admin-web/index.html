@@ -580,7 +580,7 @@
     }
   </style>
 <link rel="stylesheet" href="css/presentation.css?v=2">
-<link rel="stylesheet" href="css/workspace-redesign.css?v=5">
+<link rel="stylesheet" href="css/workspace-redesign.css?v=9">
 </head>
 <body>
 
@@ -628,10 +628,8 @@
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
           <button type="button" class="btn btn-secondary" onclick="quickLogin('super_admin')" style="padding: 7px 10px; font-size: 11px; justify-content: center;">Head / Super Admin</button>
           <button type="button" class="btn btn-secondary" onclick="quickLogin('ops_manager')" style="padding: 7px 10px; font-size: 11px; justify-content: center;">Operations Manager</button>
-          <button type="button" class="btn btn-secondary" onclick="quickLogin('support_agent')" style="padding: 7px 10px; font-size: 11px; justify-content: center;">Support Agent</button>
-          <button type="button" class="btn btn-secondary" onclick="quickLogin('quality_officer')" style="padding: 7px 10px; font-size: 11px; justify-content: center;">Quality Agronomist</button>
+            <button type="button" class="btn btn-secondary" onclick="quickLogin('ai_review')">AI Review &amp; Support</button>
           <button type="button" class="btn btn-secondary" onclick="quickLogin('finance_officer')" style="padding: 7px 10px; font-size: 11px; justify-content: center;">Finance Officer</button>
-          <button type="button" class="btn btn-secondary" onclick="quickLogin('field_officer')" style="padding: 7px 10px; font-size: 11px; justify-content: center;">Field KYC Officer</button>
         </div>
       </div>
 
@@ -758,8 +756,8 @@
 
           <!-- Refresh Data Button -->
           <button type="button" class="btn btn-secondary" onclick="openAssistedWorkspace()" title="Assisted services">Assisted</button>
-<button type="button" id="marketOpen" aria-label="Daily market prices" title="Daily market prices">₹ <span>Market prices</span></button>
-<button id="btnRefreshData" onclick="refreshData()" class="btn btn-secondary" style="padding: 6px 12px; font-size: 12.5px;" title="Refresh live records">
+          <button type="button" id="marketOpen" aria-label="Daily market prices" title="Daily market prices">₹ <span>Market prices</span></button>
+          <button id="btnRefreshData" onclick="refreshData()" class="btn btn-secondary" style="padding: 6px 12px; font-size: 12.5px;" title="Refresh live records">
             Refresh Data
           </button>
         </div>
@@ -970,10 +968,10 @@
 
   <!-- SCRIPTS IN SPECIFIC DEPENDENCY ORDER -->
   <script src="js/seed-data.js?v=20261205-v6"></script>
-  <script src="js/icons-manifest.js?v=20261205-v6"></script>
-  <script src="js/role-store.js?v=20261205-v6"></script>
+  <script src="js/icons-manifest.js?v=20261221-v9"></script>
+  <script src="js/role-store.js?v=20261221-v9"></script>
   <script src="js/i18n.js?v=20261205-v7"></script>
-  <script src="js/data-store.js?v=20261220-v8"></script>
+  <script src="js/data-store.js?v=20261221-v9"></script>
   <script src="js/kisan-map.js?v=20261205-v6"></script>
 
   <script>
@@ -989,6 +987,7 @@
       super_admin: 'super_admin',
       ops_manager: 'ops_manager',
       support_agent: 'support_agent',
+      ai_review: 'ai_review',
       quality_agronomist: 'quality_officer',
       quality_officer: 'quality_officer',
       finance_officer: 'finance_officer',
@@ -1362,14 +1361,13 @@
         const name = lang === 'ta' ? r.nameTa : (lang === 'hi' ? r.nameHi : r.nameEn);
         const desc = lang === 'ta' ? r.descriptionTa : (lang === 'hi' ? r.descriptionHi : r.descriptionEn);
 
-        const item = document.createElement('div');
+        const item = document.createElement('button');
+        item.type = 'button';
         item.className = `role-dropdown-item ${isActive ? 'active' : ''}`;
         item.onclick = (e) => {
           e.stopPropagation();
           window.kisanRoleStore.switchRole(r.id);
           toggleRoleDropdown(false);
-          renderActiveWorkspace(r.route);
-          initRoleDropdown();
         };
 
         item.innerHTML = `
@@ -1553,12 +1551,13 @@
         </div>
 
         <div class="desk-actions">
-<button type="button" onclick="openAssistedWorkspace()">Assisted services</button>
-<button type="button" onclick="openDocumentCheck()">Document review assistant</button>
-<button type="button" onclick="openFeeWorkspace()">Fee model &amp; demo calculator</button>
-<button type="button" onclick="document.getElementById('marketOpen').click()">Daily market prices</button>
-          <button type="button" onclick="openTransactionArchive()">Transaction history</button></div>
-<!-- 4 Core KPI Cards -->
+          <button type="button" onclick="openAssistedWorkspace()">Assisted services</button>
+          <button type="button" onclick="openDocumentCheck()">Document review assistant</button>
+          <button type="button" onclick="openFeeWorkspace()">Fee model &amp; demo calculator</button>
+          <button type="button" onclick="document.getElementById('marketOpen').click()">Daily market prices</button>
+          <button type="button" onclick="openTransactionArchive()">Transaction history</button>
+        </div>
+        <!-- 4 Core KPI Cards -->
         <div class="grid-4">
           ${kpis.map(k => `
             <div class="kpi-luxury-card">
@@ -2505,6 +2504,12 @@
 
         <div class="luxury-card" style="padding:20px;margin-bottom:20px">
           <h3 style="margin:0 0 8px">Verification recommendations</h3>
+          ${['super_admin','ai_review'].includes(curRole) ? `<div class="desk-actions">
+            <button type="button" onclick="openAssistedWorkspace()">Assisted services</button>
+            <button type="button" onclick="openDocumentCheck()">Document review assistant</button>
+            <button type="button" onclick="navigateTo('#/admin/quality')">Quality review</button>
+            <button type="button" onclick="navigateTo('#/admin/support')">Support queue</button>
+          </div>` : ''}
           <p style="font-size:13px;color:var(--text-secondary)">Open applicants in this loaded queue: ${openFarmers.length}. Automated evidence checks route farmers, buyers and delivery partners to remote review, clarification or officer-led field referral. A trained officer makes the final decision.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
             ${[['','All lanes'],['REMOTE_REVIEW','Remote review · '+remoteCount],['CLARIFICATION','Clarify · '+clarificationCount],['FIELD_REFERRAL','Field referrals · '+referralCount]].map(([id,label]) => `<button class="btn ${(window._reviewLaneFilter || '')===id?'btn-primary':'btn-secondary'}" onclick="window._reviewLaneFilter='${id}';renderActiveWorkspace()">${label}</button>`).join('')}
@@ -3918,6 +3923,6 @@
 <dialog class="workspace-dialog" id="documentCheckDialog" aria-labelledby="docCheckHeading"><header><h2 id="docCheckHeading">Document review assistant</h2><button class="btn btn-secondary" id="documentClose">Close</button></header>
 <div class="body"><p class="muted">With the applicant's consent, choose a document image to check readability. The image is processed in this browser and is not saved or sent. OCR runs only when the browser has on-device text detection.</p>
 <label>Document image<input type="file" id="documentFile" accept="image/jpeg,image/png,image/webp"></label><label style="margin-top:12px">Expected name (optional)<input id="expectedName" maxlength="100" autocomplete="off"></label><button id="documentRun" class="btn btn-primary" style="margin:16px 0">Review image</button><ul id="documentCheckOutput" role="status" style="padding-left:22px;line-height:1.8"></ul></div></dialog><script src="js/document-review.js?v=2"></script>
-
 </body>
 </html>
+
