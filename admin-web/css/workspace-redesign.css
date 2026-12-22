@@ -134,3 +134,13 @@ html:not([data-theme=dark]) #mainContent .desk-actions button{background:#fffef8
 @media(max-width:900px){#mainContent .executive-hero{grid-template-columns:1fr;padding:24px!important}.orderGlass{grid-area:2/1;justify-self:start;padding:10px 16px}.orbit{width:48px;height:48px}.executive-hero>div:last-child{padding-top:10px}}
 @media(prefers-reduced-motion:reduce){.fieldView:before,.orbit{animation:none}.motionSwitch{display:none}}
 .orderGlass b:first-child{color:#ffcf73}.orderGlass b:last-child{color:#98edc4}.orderGlass{font-family:inherit}
+#marketRows .marketEntry{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;padding:13px 8px;border-bottom:1px solid #94a99a55}
+#marketRows .marketEntry>span:nth-child(2){font-weight:700;min-width:0}
+#marketRows .marketPhoto{display:block;width:64px;height:64px;border-radius:13px;background-image:url('../assets/images/market-photos.jpg?v=1');background-size:384px 768px;background-repeat:no-repeat;box-shadow:0 3px 10px #182c2320}
+#marketRows .marketNoPhoto{background-image:none;display:grid;place-items:center;background-color:#e3e9df;color:#315c48}
+#marketRows .marketHistory{grid-column:2/4;justify-self:start;font-size:11px;padding:5px 10px}
+#marketRows .marketTrend{grid-column:1/-1;background:var(--bg-surface);padding:12px;border-radius:12px;display:block}
+#marketRows .marketTrend>div{display:block;margin:9px 0}
+#marketRows .historyBar{background:#38956a;height:7px;border-radius:20px;margin-top:4px}
+.marketGroup{width:100%;max-width:100%;margin:8px 0;padding:10px;border:1px solid #b8c9bd;border-radius:10px;background:var(--bg-surface);color:var(--text-primary)}
+.marketGroup[hidden]{display:none}
