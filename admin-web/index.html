@@ -580,7 +580,7 @@
     }
   </style>
 <link rel="stylesheet" href="css/presentation.css?v=2">
-<link rel="stylesheet" href="css/workspace-redesign.css?v=12">
+<link rel="stylesheet" href="css/workspace-redesign.css?v=15">
 </head>
 <body>
 
@@ -1528,8 +1528,13 @@
       container.innerHTML = `
         <!-- Executive workspace -->
         <div class="luxury-card executive-hero">
-          <div class="farmStage" aria-hidden="true"><div class="farmLand"><div class="plots"></div><div class="road"></div><div class="van"></div><div class="barn"></div><div class="orchard"></div></div></div>
-          <button class="motionSwitch" aria-label="Pause animation" onclick="const paused=this.parentNode.classList.toggle('paused');this.textContent=paused?'▶':'Ⅱ';this.setAttribute('aria-label',paused?'Play animation':'Pause animation')">Ⅱ</button>
+          <div class="fieldView" aria-hidden="true"></div>
+          <button class="motionSwitch" aria-label="Pause animation" onclick="const paused=this.parentNode.classList.toggle('paused');this.textContent=paused?'\u25b6':'\u2161';this.setAttribute('aria-label',paused?'Play animation':'Pause animation')">&#8545;</button>
+          <button class="orderGlass" onclick="navigateTo('#/admin/orders')" style="--share:${100*completedOrders/Math.max(1,completedOrders+activeOrders)}%">
+            <span class="orbit" aria-hidden="true"></span>
+            <span><b>${activeOrders}</b> ${t('active_orders_title')}<br><b>${completedOrders}</b> ${t('completed_orders_title')}</span>
+            <span aria-hidden="true">&#8599;</span>
+          </button>
           <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
             <div>
               <div class="status-pill ${!ds.isLiveConnected ? 'status-danger' : (ds.isProductionRealMode() ? 'status-success' : 'status-warning')}" style="margin-bottom: 8px;">
@@ -1540,7 +1545,7 @@
                 ${t('nav_executive')}
               </h2>
               <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">
-                ${farmerCount} ${t('total_farmers_title')} · ${buyerCount} ${t('total_buyers_title')} · ${partnerCount} ${t('total_partners_title')} · ${activeOrders} ${t('active_orders_title')}
+                ${farmerCount} ${t('total_farmers_title')} · ${buyerCount} ${t('total_buyers_title')} · ${partnerCount} ${t('total_partners_title')}
               </p>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -1548,7 +1553,7 @@
               <button class="btn btn-secondary" onclick="navigateTo('#/admin/orders')">${t('nav_orders')}</button>
               <button class="btn btn-secondary" onclick="exportFinanceCsv()">${t('action_export')}</button>
               <button class="btn btn-primary" onclick="verifyAuditIntegrityAction()">${t('action_audit')}</button>
-            <button class="btn btn-secondary" onclick="document.getElementById('marketOpen').click()">₹ ${['சந்தை விலை','मंडी भाव','Market prices'][document.getElementById('langSelect').selectedIndex===1?0:document.getElementById('langSelect').selectedIndex===2?1:2]}</button>
+
               </div>
           </div>
         </div>
