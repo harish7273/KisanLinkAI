@@ -150,12 +150,12 @@ const ROLES_DEFINITION = {
 
   field_officer: {
     id: "field_officer",
-    nameEn: "Field Verification Officer",
+    nameEn: "Verification Officer",
     nameTa: "கள சரிபார்ப்பு அதிகாரி",
     nameHi: "क्षेत्रीय सत्यापन अधिकारी",
     avatar: "role_field_officer",
     route: "#/admin/field-kyc",
-    descriptionEn: "Ground KYC audit, Land Patta deeds inspection, vehicle RC & farm geotagging.",
+    descriptionEn: "Remote evidence review and targeted field visits for unresolved farm applications.",
     descriptionTa: "நேரடி KYC சரிபார்ப்பு, பட்டா ஆவண ஆய்வு, வாகன பதிவு & நில வரைபட குறியீடு.",
     descriptionHi: "जमीनी केवाईसी सत्यापन, भूमि पट्टा दस्तावेज, वाहन आरसी एवं जियो-टैगिंग।",
     permissions: [
@@ -171,67 +171,95 @@ const ROLES_DEFINITION = {
   }
 };
 
+// Compact demo workspaces. Existing specialist accounts retain their original production permissions.
+ROLES_DEFINITION.ai_review = {
+  id: "ai_review",
+  nameEn: "AI Review & Support",
+  nameTa: "AI ஆய்வு மற்றும் உதவி",
+  nameHi: "AI समीक्षा और सहायता",
+  avatar: "nav_quality",
+  route: "#/admin/field-kyc",
+  descriptionEn: "Review AI-flagged evidence, quality issues and assisted support. Human decisions remain required.",
+  descriptionTa: "AI பரிந்துரைகள், ஆவணங்கள், தரம் மற்றும் உதவி கோரிக்கைகளை ஆய்வு செய்க.",
+  descriptionHi: "AI सुझाव, दस्तावेज़, गुणवत्ता और सहायता मामलों की समीक्षा।",
+  permissions: ["view_field_kyc","approve_kyc","reject_kyc","request_kyc_correction","add_kyc_note","view_quality","override_grade","view_support","view_tickets","reply_tickets","lookup_users","view_orders","view_disputes","log_partner_call"],
+  allowedRoutes: ["#/admin/field-kyc","#/admin/quality","#/admin/support","#/admin/orders","#/admin/disputes","#/admin/users","#/admin/profile"],
+  navItems: [
+    {id:"nav-field-kyc",label:"AI-assisted verification",labelKey:"nav_verification_centre",route:"#/admin/field-kyc",icon:"nav_kyc"},
+    {id:"nav-quality",label:"Quality review",labelKey:"nav_quality",route:"#/admin/quality",icon:"nav_quality"},
+    {id:"nav-support",label:"Support & assisted access",labelKey:"nav_support",route:"#/admin/support",icon:"nav_support"},
+    {id:"nav-orders",label:"Order lookup",labelKey:"nav_orders",route:"#/admin/orders",icon:"nav_orders"},
+    {id:"nav-disputes",label:"Disputes",labelKey:"nav_disputes",route:"#/admin/disputes",icon:"nav_disputes"}
+  ]
+};
+
 const STAFF_PROFILES = {
   super_admin: {
-    name: "Harish.R, Founder",
+    name: "Head / Super Admin",
     title: "KisanAI Central Node",
     dept: "Central Governance & Directorate",
-    email: "founder@kisanai.com",
+    email: "Protected",
     phone: "Protected",
-    empId: "EMP-HQ-001",
+    empId: "Demo role",
     sessionStarted: "Active Session",
     accessLevel: "Tier 1 — Full System Administration"
   },
   ops_manager: {
-    name: "Karthikeyan P.",
+    name: "Operations Desk",
     title: "Logistics & Fleet Command",
     dept: "Operations & Telematics Dispatch",
-    email: "karthik.ops@kisanai.in",
-    phone: "+91 98944 88201",
-    empId: "EMP-OPS-042",
+    email: "Protected",
+    phone: "Protected",
+    empId: "Demo role",
     sessionStarted: "Today, 09:15 AM",
     accessLevel: "Tier 2 — Dispatch & Route Operations"
   },
   support_agent: {
-    name: "Divya Balan",
+    name: "Support Desk",
     title: "Senior Escalation Specialist",
     dept: "Customer Experience & Dispute Desk",
-    email: "divya.support@kisanai.in",
-    phone: "+91 97861 33412",
-    empId: "EMP-SUP-108",
+    email: "Protected",
+    phone: "Protected",
+    empId: "Demo role",
     sessionStarted: "Today, 09:45 AM",
     accessLevel: "Tier 3 — Customer Resolution & Tickets"
   },
   quality_officer: {
-    name: "Dr. Priya Sundaram",
+    name: "Quality Desk",
     title: "Chief Agronomist & CV Specialist",
     dept: "Agronomy & Computer Vision Lab",
-    email: "dr.priya@kisanai.in",
-    phone: "+91 94430 77124",
-    empId: "EMP-AGR-019",
+    email: "Protected",
+    phone: "Protected",
+    empId: "Demo role",
     sessionStarted: "Today, 08:50 AM",
     accessLevel: "Tier 2 — AGMARK Standards & HITL"
   },
   finance_officer: {
-    name: "Venkatesh Raman",
+    name: "Finance Desk",
     title: "Head of Treasury & Settlement",
     dept: "Treasury & Escrow Settlements",
-    email: "venkat.finance@kisanai.in",
-    phone: "+91 98422 66500",
-    empId: "EMP-FIN-007",
+    email: "Protected",
+    phone: "Protected",
+    empId: "Demo role",
     sessionStarted: "Today, 10:00 AM",
     accessLevel: "Tier 2 — Payouts & GST Ledger"
   },
   field_officer: {
-    name: "Anitha Muthukumar",
+    name: "Verification Desk",
     title: "Senior Field Verification Officer",
     dept: "Ground Inspection & Land Audit",
-    email: "anitha.kyc@kisanai.in",
-    phone: "+91 96555 44219",
-    empId: "EMP-FLD-053",
+    email: "Protected",
+    phone: "Protected",
+    empId: "Demo role",
     sessionStarted: "Today, 08:00 AM",
     accessLevel: "Tier 3 — Ground KYC & Land Patta"
   }
+};
+
+STAFF_PROFILES.ai_review = {
+  name:"AI Review Desk", title:"Human review and assisted support",
+  dept:"Operations & quality", email:"Demo workspace", phone:"Protected",
+  empId:"DEMO-REVIEW", sessionStarted:"Demo session", accessLevel:"Scoped review"
 };
 
 class KisanRoleStore {
@@ -270,7 +298,7 @@ class KisanRoleStore {
   }
 
   getAllRoles() {
-    return Object.values(ROLES_DEFINITION);
+    return ROLE_SWITCHER_CONFIG.MODE === "off" ? [this.getRoleDef()] : ["super_admin","ops_manager","ai_review","finance_officer"].map(id => ROLES_DEFINITION[id]);
   }
 
   hasPermission(permission) {
@@ -300,20 +328,23 @@ class KisanRoleStore {
     const act = String(actionName || "").toUpperCase();
     const role = this.currentRole;
 
+    if (["FIELD_REFERRAL", "REMOTE_REVIEW"].includes(act)) {
+      return r === "farmer" && ["super_admin", "ops_manager", "field_officer", "ai_review"].includes(role);
+    }
     if (act === "ADD_NOTE" || act === "UNDER_REVIEW") {
-      return ["super_admin", "ops_manager", "field_officer", "support_agent"].includes(role);
+      return ["super_admin", "ops_manager", "field_officer", "support_agent", "ai_review"].includes(role);
     }
     if (act === "SUPPORT_CALL") {
       return (r === "partner" || r === "delivery_partner") &&
-        ["super_admin", "ops_manager", "support_agent"].includes(role);
+        ["super_admin", "ops_manager", "support_agent", "ai_review"].includes(role);
     }
     if (act === "ASSIGN_REVIEWER" || act === "SUSPEND" || act === "ACTIVATE") {
       return ["super_admin", "ops_manager"].includes(role);
     }
     if (["APPROVE", "REJECT", "CORRECTION_REQUIRED"].includes(act)) {
       if (role === "super_admin") return true;
-      if (role === "field_officer") return r === "farmer";
-      if (role === "ops_manager") return r === "buyer" || r === "partner" || r === "delivery_partner";
+      if (role === "field_officer" || role === "ai_review") return r === "farmer" || (role === "ai_review" && act === "CORRECTION_REQUIRED" && ["partner","delivery_partner"].includes(r));
+      if (role === "ops_manager") return ["farmer", "buyer", "partner", "delivery_partner"].includes(r);
       return false;
     }
     return false;

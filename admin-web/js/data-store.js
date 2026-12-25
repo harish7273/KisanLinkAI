@@ -268,14 +268,17 @@ class KisanDataStore {
   }
 
   getDefaultCloudUrl() {
-    return "https://kisanlinkai-backend.onrender.com";
+    // The hosted dashboard and API share one origin and one database.
+    if (window.location.pathname.startsWith("/admin/")) return window.location.origin;
+    return "https://kisanai-backend-demo.up.railway.app";
   }
 
   getApiBaseUrl() {
     if (window.KISAN_API_BASE_URL) return window.KISAN_API_BASE_URL;
     try {
       const saved = localStorage.getItem("kisanai_api_base_url");
-      if (saved) return saved;
+      if (saved === "https://kisanlinkai-backend.onrender.com") localStorage.removeItem("kisanai_api_base_url");
+      else if (saved) return saved;
     } catch (_) {}
     if (this._activeCloudUrl) return this._activeCloudUrl;
     return this.getDefaultCloudUrl();
@@ -398,6 +401,14 @@ class KisanDataStore {
         return false;
       }
       this.backendHealth = await healthRes.json();
+      if (this.backendHealth.brand !== "KisanAI" ||
+          this.backendHealth.status !== "healthy" ||
+          this.backendHealth.db_ready !== true) {
+        this.isLiveConnected = false;
+        this.lastSyncError = "KisanAI database or backend unavailable";
+        if (this._lastKnownMode === "real") this._clearOperationalData();
+        return false;
+      }
       const detectedMode = this.isProductionRealMode() ? "real" : "sample";
       this._lastKnownMode = detectedMode;
       try {
@@ -524,7 +535,7 @@ class KisanDataStore {
             rawKycStatus: kycRaw,
             verified: k.is_verified === 1 && kycRaw === "APPROVED" && isActive,
             state: k.state || "Tamil Nadu",
-            district: k.district || k.farm_district || "Coimbatore",
+            district: k.district || k.buyer_district || k.partner_district || k.farm_district || "",
             village: k.village || k.farm_village || "",
             address: k.address || k.buyer_address || "",
             farmName: k.farm_name || "",
@@ -552,6 +563,7 @@ class KisanDataStore {
             supportCallRating: k.support_call_rating || null,
             assignedReviewerId: k.assigned_reviewer_id || "",
             assignedReviewerRole: k.assigned_reviewer_role || "",
+            verificationRoute: k.verification_route || null,
             correctionFields: Array.isArray(k.correction_fields) ? k.correction_fields : [],
             rejectionReason: k.kyc_rejection_reason || k.rejection_reason || "",
             documents: Array.isArray(k.documents) ? k.documents : [],
@@ -756,7 +768,7 @@ class KisanDataStore {
     switch (roleId) {
       case "super_admin":
         return [
-          { title: t("gmv_title", "Settled GMV (Zero Commission)"), value: `₹${Number(settledGmv).toLocaleString("en-IN")}`, delta: `${this.orders.length} Total Orders`, positive: true, icon: "nav_finance" },
+          { title: t("gmv_title", "Settled GMV (Zero Commission)"), value: `₹${Number(settledGmv).toLocaleString("en-IN")}`, delta: `${ov?.total_orders ?? this.orders.length} Total Orders`, positive: true, icon: "nav_finance" },
           { title: t("total_farmers_title", "Registered Farmers"), value: `${ov ? (ov.total_farmers ?? this.users.filter(u => u.role === "farmer").length) : this.users.filter(u => u.role === "farmer").length}`, delta: `${ov ? (ov.total_buyers ?? this.users.filter(u => u.role === "buyer").length) : this.users.filter(u => u.role === "buyer").length} Buyers · ${ov ? (ov.total_partners ?? this.users.filter(u => u.role === "partner").length) : this.users.filter(u => u.role === "partner").length} Partners`, positive: true, icon: "nav_users" },
           { title: t("cv_pass_title", "AI Quality Pass Rate"), value: `${ov ? ov.quality_pass_rate : 100}%`, delta: `${this.qualityScans.length} Audited Scans`, positive: true, icon: "nav_quality" },
           { title: t("pending_kyc_title", "Pending Verifications"), value: `${pendingKycCount}`, delta: t("verification_centre_title", "Verification Centre"), positive: pendingKycCount === 0, icon: "nav_kyc" }
@@ -789,6 +801,7 @@ class KisanDataStore {
           { title: t("reconciliation_title", "Reconciled Orders"), value: `${this.reconciliationRows.length}`, delta: "Double-Entry Verified", positive: true, icon: "nav_audit" },
           { title: t("escrow_held_title", "Escrow Held Amount"), value: `₹${Number(ov ? (ov.escrow_held_amount || 0) : 0).toLocaleString("en-IN")}`, delta: "Produce 0% GST", positive: true, icon: "nav_executive" }
         ];
+      case "ai_review":
       case "field_officer":
         const farmerPending = kycSource.filter(u => u.role === "farmer" && this._isPendingVerificationStatus(u.kycStatus)).length;
         const farmerApproved = kycSource.filter(u => u.role === "farmer" && u.kycStatus === "approved").length;

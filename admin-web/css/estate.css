@@ -1,0 +1,125 @@
+html:not([data-theme=dark]){
+ --bg-canvas:#f3f3eb;--bg-surface:#fffefa;--bg-surface-subtle:#eef3ed;--text-primary:#163c35;--text-secondary:#445e57;--text-muted:#587068;--border-hairline:#dce4da;--btn-primary-bg:#12634e
+}
+html:not([data-theme=dark]) #mainContent{background:radial-gradient(ellipse at top right,#e4eddf,transparent 66%),#f4f3eb}
+html #appShell #sidebar{background:linear-gradient(165deg,#103d34,#092e28 54%,#071f1e);border:0;color:#fff;box-shadow:5px 0 26px #122e251a;--text-primary:#fff;--text-secondary:#cee0d6;--text-muted:#a7c9b9;--border-hairline:#ffffff26}
+#sidebar .brand-name,#sidebar .brand-header h1{color:#fff9e5!important;font:600 24px Georgia,serif;letter-spacing:-.6px}
+#sidebar .brand-header{border-color:#ffffff20}
+#sidebar>div:first-child>div:nth-child(2),#sidebar .sidebar-user-card{background:#ffffff0c!important;border-color:#ffffff24!important}
+#sidebar .nav-list{overflow:auto;scrollbar-width:thin;scrollbar-color:#659484 transparent}
+html #appShell #sidebar .nav-item-btn{color:#d2e4dc;border-radius:12px;transition:transform .2s,background .2s;padding-block:11px}
+#sidebar .nav-item-btn svg{color:inherit;filter:brightness(0) invert(1)}
+html #appShell #sidebar .nav-item-btn:hover{background:#ffffff19;color:white;transform:translateX(2px)}
+html #appShell #sidebar .nav-item-btn.active{background:linear-gradient(115deg,#ffe7ac,#efc56e);color:#203b31;box-shadow:inset 0 1px #fff9,0 5px 16px #001a1466}
+#sidebar .active svg{filter:brightness(.25)}
+#topBar{box-shadow:0 4px 24px #16352b08;z-index:40}
+#topBar .role-dropdown-trigger,#topBar .command-search-header,#topBar select,#topBar button{border-radius:13px}
+#topBar .role-dropdown-menu{border-radius:20px;max-height:70dvh;overflow:auto;box-shadow:0 20px 54px #112e2536}
+#authScreen{background:linear-gradient(110deg,#08261fca,#081f1a36),url('../assets/images/hero_banner.jpg') center/cover!important;overflow:auto}
+#authScreen>div{margin:auto;border-radius:26px!important;box-shadow:0 28px 90px #001e1a66!important;background:var(--bg-surface)!important}
+#authScreen input{min-width:0;background:var(--bg-surface-subtle)!important}
+#workspaceView{scrollbar-width:thin;scrollbar-color:#92aaa0 transparent}
+#workspaceView .luxury-card:not(.executive-hero),#workspaceView .kpi-luxury-card,.workspace-dialog .fee-card,.chart-card{
+ border-radius:20px!important;border:1px solid var(--border-hairline)!important;box-shadow:0 2px 2px #172f2410,0 14px 26px -17px #20332836!important;min-width:0
+}
+#workspaceView .luxury-card:not(.executive-hero),#workspaceView .chart-card{background:var(--bg-surface)}
+#workspaceView .estate-heading{padding:24px 28px!important;position:relative;background:linear-gradient(100deg,#092c28 6%,#124838fa 40%,#15383063),url('../assets/images/hero_banner.jpg') center 55%/cover!important;--text-primary:#fff;--text-secondary:#e7eee9;--text-muted:#dae8dd;color:white}
+#workspaceView .estate-heading h2{font:500 clamp(26px,2.45vw,39px)/1.18 Georgia,serif!important;letter-spacing:-.035em!important;color:white!important}
+#workspaceView .estate-heading .status-neutral{background:#fff4d7;color:#75521b}
+#workspaceView .estate-heading .btn-primary,.workspace-dialog header button{background:linear-gradient(125deg,#ffebbd,#edc77b)!important;border:0!important;color:#263727!important}
+#workspaceView .estate-heading .btn-secondary{background:#fffef6!important;color:#194a39!important}
+#workspaceView .estate-heading>div:first-child{flex-wrap:wrap}
+#workspaceView .estate-heading .status-pill{margin-bottom:6px}
+#workspaceView .estate-heading[data-area=finance],#workspaceView .estate-heading[data-area=audit]{background-position:center 20%!important}
+#workspaceView .estate-heading[data-area=quality],#workspaceView .estate-heading[data-area=field-kyc]{background-position:center 80%!important}
+#workspaceView .grid-4>div{position:relative;transition:transform .2s ease-out;transform-style:preserve-3d}
+#workspaceView .grid-4>div:after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:radial-gradient(circle at var(--beam,50% 0%),#fff3,transparent 55%);opacity:0;transition:opacity .2s}
+#workspaceView .grid-4>div:hover:after{opacity:1}
+html:not([data-theme=dark]) #workspaceView .grid-4>div{background:linear-gradient(135deg,#fffefa,var(--wash,#e2efe5))!important}
+#workspaceView .grid-4>div:nth-child(2){--wash:#f6e9ce}
+#workspaceView .grid-4>div:nth-child(3){--wash:#ede8f7}
+#workspaceView .grid-4>div:nth-child(4){--wash:#dcecf1}
+#mainContent .kpi-number{font-size:clamp(21px,1.85vw,32px);letter-spacing:-.04em}
+#workspaceView .kpi-header{gap:10px}
+#workspaceView .kpi-title{letter-spacing:.05em;line-height:1.45}
+#workspaceView .filter-tab-bar{padding:5px;gap:4px;background:var(--bg-surface);border:1px solid var(--border-hairline);border-radius:16px;display:flex;flex-wrap:wrap;height:auto}
+#workspaceView .filter-tab-btn{border:0;padding:10px 15px;border-radius:12px;color:var(--text-secondary)}
+#workspaceView .filter-tab-btn.active{background:#155944;color:white;box-shadow:0 3px 8px #13483b22}
+#workspaceView .table-wrap{overflow:auto;max-width:100%;border-radius:14px;scrollbar-width:thin}
+#workspaceView .kisan-data-table :is(th,td){padding:15px 16px;border-color:var(--border-hairline)}
+#workspaceView .kisan-data-table th{background:var(--bg-surface-subtle);color:var(--text-secondary);font-size:11px;letter-spacing:.045em}
+#workspaceView .kisan-data-table tbody tr:hover{background:var(--bg-surface-subtle)}
+#workspaceView .order-id-cell{color:var(--text-primary);font-weight:700}
+#workspaceView :is(.search-filter-row,.search-box-wrap){flex-wrap:wrap;max-width:100%}
+:is(#workspaceView,.drawer-panel,.workspace-dialog,.modal-dialog) :is(input:not([type=checkbox]),select,textarea){border-radius:12px!important;border:1px solid var(--border-hairline)!important;background:var(--bg-surface-subtle)!important;color:var(--text-primary)!important;max-width:100%;min-width:0}
+body :is(button,select,input,textarea,[tabindex]):focus-visible{outline:3px solid #c68b32!important;outline-offset:3px}
+body .btn,.desk-actions button{border-radius:12px;transition:transform .18s ease-out}
+body .btn:hover{transform:translateY(-2px)}
+body .btn:active{transform:translateY(0)}
+body .drawer-panel{border-radius:24px 0 0 24px;box-shadow:-18px 0 60px #05271e25;max-width:100vw}
+body .modal-dialog,body dialog.workspace-dialog{border-radius:24px;box-shadow:0 30px 85px #08282142;border:1px solid var(--border-hairline)}
+body dialog.workspace-dialog::backdrop{background:#071f1c80;backdrop-filter:blur(5px)}
+body .drawer-header,body .modal-header,body dialog.workspace-dialog header{background:linear-gradient(115deg,#103e33,#165c48);color:white;--text-primary:white;--text-secondary:#edf4ef}
+body :is(.drawer-header,.modal-header,.workspace-dialog header) :is(h2,h3){color:white!important}
+body .drawer-footer,body .modal-footer{background:var(--bg-surface-subtle)}
+#marketRows>div{border-radius:15px}
+#workspaceView .estate-in{animation:estate-in .22s both ease-out;animation-delay:var(--delay,0ms)}
+@keyframes estate-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(min-width:1350px){#mainContent #workspaceView .grid-4{grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}}
+@media(max-width:1050px){#sidebar>div:first-child>div:nth-child(2){display:none}#sidebar .nav-list{max-height:calc(100dvh - 164px)}}
+@media(max-width:720px){
+#mainContent #workspaceView .grid-4,#workspaceView [style*="grid-template-columns: repeat(auto-fit"]{grid-template-columns:minmax(0,1fr)!important}
+#workspaceView .luxury-card:not(.executive-hero){padding:16px!important}
+#workspaceView :is(.luxury-card,.drawer-body)>div[style*="display: flex"]{flex-wrap:wrap;gap:10px}
+#workspaceView .filter-tab-btn{padding:8px;font-size:12px}
+#workspaceView .table-wrap{max-width:100%;overflow-x:auto}
+#topBar .role-dropdown-menu{position:fixed;left:78px;right:8px;top:64px;width:auto}
+#offlineCacheBanner{flex-wrap:wrap;overflow-wrap:anywhere}
+#offlineCacheBanner>div{flex-wrap:wrap}
+#authScreen{padding:12px!important}#authScreen>div{padding:22px 16px!important}
+}
+@media(prefers-reduced-motion:reduce){#workspaceView .estate-in{animation:none}body .btn:hover,#sidebar .nav-item-btn:hover{transform:none!important}}
+#sidebar .nav-item-btn:not(.active) img.kisan-icon{filter:brightness(0) invert(1);opacity:.88}
+#workspaceView .estate-heading[data-area=operations],#workspaceView .estate-heading[data-area=orders]{background-image:linear-gradient(90deg,#092e29,#113d36ed 38%,#133b3755),url('../assets/images/fleet.jpg')!important}
+#workspaceView .estate-heading[data-area=users],#workspaceView .estate-heading[data-area=field-kyc],#workspaceView .estate-heading[data-area=support]{background-image:linear-gradient(90deg,#092e29,#113d36ed 38%,#133b3755),url('../assets/images/growers.png')!important;background-position:center 40%!important}
+#workspaceView .kpi-number,#workspaceView .kpi-luxury-card .status-pill{overflow-wrap:anywhere;white-space:normal;max-width:100%}
+#workspaceView .table-wrap:focus-visible{outline:2px solid #bd8530;outline-offset:2px}
+#workspaceView .kisan-data-table td:last-child button{min-height:32px}
+@media(max-width:720px){
+#workspaceView .estate-heading h2{font-size:24px!important;overflow-wrap:anywhere}
+#workspaceView .grid-4>div{max-width:100%;overflow-wrap:anywhere}
+#workspaceView .kpi-header{flex-wrap:wrap}
+#workspaceView .kpi-luxury-card *{min-width:0;white-space:normal!important;overflow-wrap:anywhere}
+}
+#workspaceView .estate-heading{min-height:285px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;padding:30px 32px!important}
+#workspaceView .estate-heading:has(.lens)>:not(.lens){flex:1 1 320px;min-width:0}
+#workspaceView .estate-heading:has(.lens)>div:has(h2,.btn){display:flex;flex-direction:column;align-items:flex-start!important;justify-content:center!important;gap:16px}
+#workspaceView .estate-heading h2{font-size:clamp(34px,3.35vw,55px)!important;text-wrap:balance;overflow-wrap:anywhere}
+#workspaceView .estate-heading p{font-size:15px!important;line-height:1.55}
+#workspaceView .estate-heading .btn{padding:12px 17px!important;font-size:14px!important}
+#workspaceView .lens{flex:0 1 47%;display:grid;grid-template-columns:minmax(0,1.14fr) minmax(155px,1fr);align-items:center;gap:6px;border:1px solid #ffffff45;border-radius:26px;background:linear-gradient(145deg,#174a40cf,#071f21ef);box-shadow:inset 0 1px #ffffff20,0 16px 36px #031c1f4a;backdrop-filter:blur(18px);padding:17px 20px 17px 5px;min-width:min(405px,100%);color:white}
+.lens canvas{width:100%;height:auto;filter:drop-shadow(0 12px 9px #001813aa)}
+.lens strong{display:block;font-size:16px;line-height:1.35;margin:0 0 7px 6px;color:#fff}
+.lens button{width:100%;display:flex;align-items:center;gap:9px;padding:5px 7px;background:none;border:0;border-radius:8px;text-align:left;color:#f2f9f7;cursor:pointer;font:500 14px/1.3 inherit;font-size:14px;min-height:32px}
+.lens button span{overflow-wrap:anywhere}
+.lens button:before{content:'';width:10px;height:10px;border-radius:50%;background:var(--tone);box-shadow:inset 0 2px 2px #fff6;flex:none}
+.lens button b{margin-left:auto;color:var(--tone);font-size:16px;font-variant-numeric:tabular-nums}
+.lens button:is(:hover,:focus-visible){background:#ffffff19}
+#workspaceView .lens p{color:#e7eee9!important;padding-left:6px}
+#workspaceView:not(:has(.executive-hero)) .kisan-data-table td{font-size:14px;line-height:1.5;padding-block:18px}
+#workspaceView:not(:has(.executive-hero)) .kisan-data-table th{font-size:12px}
+#workspaceView:not(:has(.executive-hero)) .kpi-luxury-card{padding:24px!important}
+#workspaceView:not(:has(.executive-hero)) .kpi-number{font-size:clamp(26px,2.1vw,36px)}
+#workspaceView:not(:has(.executive-hero)) .status-pill{font-size:12px}
+#workspaceView:not(:has(.executive-hero)) h3{font-size:18px!important}
+@media(max-width:990px){#workspaceView .lens{flex:1 1 100%}}
+@media(max-width:650px){
+#workspaceView .estate-heading{padding:20px!important;min-height:220px}
+#workspaceView .estate-heading h2{font-size:30px!important}
+#workspaceView .lens{grid-template-columns:1fr;padding:12px}
+.lens canvas{max-width:158px;justify-self:center}
+.lens button{min-height:35px}
+}
+#workspaceView .estate-heading .heading-copy>div:has(h2){display:flex;flex-direction:column;align-items:flex-start!important;gap:16px!important}
+#workspaceView .estate-heading .heading-copy>div:has(h2)>div{max-width:100%;flex-wrap:wrap}
+#workspaceView .lens button{font-family:inherit;line-height:1.3}
