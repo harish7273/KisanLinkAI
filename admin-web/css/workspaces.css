@@ -121,7 +121,7 @@ html body #mainContent #workspaceView .grid-4.overviewMetrics{grid-template-colu
 .ledgerRow:nth-child(even) .ledgerBar{background:linear-gradient(#f4cd8a,#ce9046)}
 @media(prefers-reduced-motion:no-preference){.ledgerBar{animation:growWidth .4s ease-out}}
 @media(max-width:850px){.ledger{grid-template-columns:minmax(0,1fr)}.ledgerChart{padding:17px}.ledgerRow{grid-template-columns:1fr auto;gap:6px}.ledgerTrack{grid-row:2;grid-column:1/-1}.dispatchTag{float:none;display:block;width:fit-content;margin-top:6px}}
-#workspaceView .executive-hero{display:block!important;padding:clamp(14px,2vw,34px)!important;height:auto!important;max-height:none!important;background:linear-gradient(145deg,#072e26ed,#174e3290 52%,#082419e8),url('../assets/images/growers.png') center/cover!important;color:white!important;isolation:isolate;border-radius:26px!important}
+#workspaceView .executive-hero{display:block!important;padding:clamp(14px,2vw,34px)!important;height:auto!important;max-height:none!important;background:linear-gradient(100deg,#06251fec,#103e2740 56%,#06251f91),url('../assets/images/hero_banner.jpg') center/cover!important;color:white!important;isolation:isolate;border-radius:26px!important}
 #workspaceView .executive-hero:before,#workspaceView .executive-hero:after{display:none!important}
 #workspaceView .executive-hero h2{font:550 clamp(27px,3vw,46px)/1.2 var(--font-ui)!important;color:white!important;letter-spacing:-.04em}
 .canopy{display:grid;grid-template-columns:1fr 1.55fr 1fr;gap:14px;margin-top:22px;align-items:center}
@@ -235,3 +235,14 @@ html body #mainContent #workspaceView[data-page=executive] .executive-hero{paddi
 #workspaceView .canopy article:last-child :is(h3,.mix){grid-column:1/-1}
 #workspaceView .canopy article:last-child .pulseRow{font-size:11px}
 }
+
+html body #mainContent #workspaceView[data-page=executive] .executive-hero{background:linear-gradient(100deg,#06251fe8,#0d302044 54%,#08291ca1),url('../assets/images/hero_banner.jpg') center 54%/cover!important}
+#workspaceView .executive-hero .garden{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-self:end;background:#09271daa;backdrop-filter:blur(10px);border-radius:16px;padding:9px}
+#workspaceView .executive-hero .garden button{margin:0;min-height:34px;border-radius:9px;background:#ffffff12;box-shadow:none;transform:none!important;line-height:1.25}
+#workspaceView .executive-hero .garden button:is(:hover,:focus-visible){background:#d3f98e;color:#123627}
+#workspaceView .executive-hero .canopy article{background:#05291fda}
+#workspaceView .executive-hero .canopy article:first-child button{display:inline-block;width:auto;min-height:27px;font-size:11px;margin-right:4px}
+#workspaceView .executive-hero .arcMeter{zoom:.67}
+#workspaceView .executive-hero .mix{margin-top:3px}
+@media(min-width:951px){#workspaceView .executive-hero .canopy{grid-template-columns:minmax(200px,1fr) minmax(260px,1.8fr) minmax(200px,1fr)}}
+@media(max-width:580px){#workspaceView .executive-hero .garden{align-self:stretch;margin-top:42px}}

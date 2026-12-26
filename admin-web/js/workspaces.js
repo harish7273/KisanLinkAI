@@ -61,6 +61,7 @@
  if(area==='operations'){
  const card=view.querySelector('#adminMap')?.parentElement;
  if(!card)return;
+ title.textContent=tx('Shipments & dispatch','சரக்கு விநியோகம்','शिपमेंट और वितरण');
  const board=make('section','freight');
  const pane=make('div','manifest'),detail=make('aside','consignment');
  const search=make('input','findJob'),tabs=make('div','tripTabs'),list=make('div','freightList');

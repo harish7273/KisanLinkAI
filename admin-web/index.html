@@ -581,7 +581,7 @@
   </style>
 <link rel="stylesheet" href="css/presentation.css?v=2">
 <link rel="stylesheet" href="css/workspace-redesign.css?v=16">
-<link rel="stylesheet" href="css/estate.css"><link rel="stylesheet" href="css/workspaces.css"></head>
+<link rel="stylesheet" href="css/estate.css"><link rel="stylesheet" href="css/workspaces.css?v=shipments27"></head>
 <body>
 
   <!-- ENTERPRISE STAFF LOGIN PORTAL (STEP 3 SECURITY) -->
@@ -1548,7 +1548,7 @@ ${[[t('tab_approved'),approved],[t('tab_pending'),pending],[t('tab_rejected'),re
 <button onclick="navigateTo('#/admin/orders')">${t('nav_orders')} • ${activeOrders}</button>
 <button onclick="verifyAuditIntegrityAction()">${t('action_audit')}</button></article>
 <div class="garden">
-<div class="botanic"><i></i><i></i><i></i></div>
+
 ${[[t('nav_verification_centre'),"navigateTo('#/admin/field-kyc')"],[word('Assisted access','உதவி','सहायता'),'openAssistedWorkspace()'],[word('Market prices','சந்தை விலை','मंडी भाव'),"document.getElementById('marketOpen').click()"],[word('Transactions','பரிவர்த்தனைகள்','लेनदेन'),'openTransactionArchive()'],[t('nav_fleet'),"navigateTo('#/admin/operations')"],[t('nav_quality'),"navigateTo('#/admin/quality')"],[t('nav_finance'),"navigateTo('#/admin/finance')"],[t('action_export'),'exportFinanceCsv()']].map(([label,action])=>`<button onclick="${action}">${label}</button>`).join('')}
 </div>
 <article><h3>${word('Operations','செயல்பாடுகள்','संचालन')}</h3>
@@ -3929,6 +3929,6 @@ ${[...mix].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([name,n])=>`<div class="mix"><
 <dialog class="workspace-dialog" id="documentCheckDialog" aria-labelledby="docCheckHeading"><header><h2 id="docCheckHeading">Document review assistant</h2><button class="btn btn-secondary" id="documentClose">Close</button></header>
 <div class="body"><p class="muted">With the applicant's consent, choose a document image to check readability. The image is processed in this browser and is not saved or sent. OCR runs only when the browser has on-device text detection.</p>
 <label>Document image<input type="file" id="documentFile" accept="image/jpeg,image/png,image/webp"></label><label style="margin-top:12px">Expected name (optional)<input id="expectedName" maxlength="100" autocomplete="off"></label><button id="documentRun" class="btn btn-primary" style="margin:16px 0">Review image</button><ul id="documentCheckOutput" role="status" style="padding-left:22px;line-height:1.8"></ul></div></dialog><script src="js/document-review.js?v=2"></script>
-<script src="js/estate.js"></script><script src="js/workspaces.js"></script></body>
+<script src="js/estate.js"></script><script src="js/workspaces.js?v=shipments27"></script></body>
 </html>
 
