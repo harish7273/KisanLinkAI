@@ -1,0 +1,75 @@
+
+html:not([data-theme=dark]) #appShell #mainContent{background:#f3f5ef}
+html #appShell #sidebar{background:#0d3028;box-shadow:none}
+#sidebar .nav-item-btn{border-radius:12px;padding-block:12px;font-size:14px}
+#sidebar .nav-item-btn.active{background:#daf4a6!important;color:#13372c!important}
+#workspaceView{--studio-shadow:0 6px 24px #19392e09}
+#workspaceView .luxury-card{border-radius:20px;box-shadow:var(--studio-shadow)}
+html body #appShell #mainContent #workspaceView[data-page=executive] .executive-hero{background:linear-gradient(90deg,#082b20ef,transparent),url('../assets/images/growers.png') center 42%/cover!important;min-height:0!important;height:auto!important;padding:26px!important;border-radius:24px!important}
+#workspaceView .executive-hero h2,#workspaceView .estate-heading h2{font:600 clamp(26px,3vw,46px)/1.15 var(--font-ui)!important;letter-spacing:-.03em!important}
+#workspaceView .launch{display:grid;grid-template-columns:repeat(auto-fit,minmax(134px,1fr));gap:8px;margin:12px 0}
+.launch button{background:#fff;border:1px solid #dde6de;border-radius:14px;font:600 14px/1.3 var(--font-ui);padding:15px 8px;cursor:pointer;color:#143c30}
+.launch button:first-child,.launch button:hover{background:#d5ef94}
+#workspaceView .readouts.canopy{display:grid;grid-template-columns:1fr 1fr;align-items:stretch;gap:14px;margin:14px 0}
+#workspaceView .readouts.canopy article{background:linear-gradient(125deg,#123c32,#225444);padding:20px;border-radius:20px;box-shadow:none}
+#workspaceView .readouts.canopy article+article{background:#152f2b}
+.readouts article button{width:auto;padding:8px;margin-right:5px}
+#workspaceView>.cropDock{position:static!important;transform:none!important;display:flex;flex-wrap:wrap;justify-content:start;gap:8px}
+#workspaceView>.cropDock button{background:#153e31;color:white}
+#workspaceView .grid-4>div{border-radius:18px!important;box-shadow:var(--studio-shadow)}
+#workspaceView .kisan-data-table :is(th,td){padding:15px 12px;font-size:14px}
+#workspaceView .kisan-data-table tbody tr:hover{background:#91ba7821}
+#workspaceView .filteredOut{display:none!important}
+.filterRecords{font:inherit;padding:12px 16px;border-radius:14px;border:1px solid #ccd7cd;margin:8px 0;width:min(340px,100%)}
+#workspaceView .estate-heading.compact{min-height:0!important;padding:18px!important}
+#workspaceView .freight{border-radius:18px;background:#f6f7f7;box-shadow:var(--studio-shadow)}
+#workspaceView .freightJob[aria-pressed=true]{outline:2px solid #17211d;outline-offset:-2px}
+#workspaceView .freightField strong{font-size:14px}
+#workspaceView .freightList{max-height:68vh;padding:3px}
+@media(min-width:1250px){#workspaceView .freight{grid-template-columns:1.3fr 1fr}#workspaceView .freightList{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){#workspaceView .readouts.canopy,#workspaceView .freight{grid-template-columns:1fr}#workspaceView .manifest,#workspaceView .consignment{padding:12px}}
+#workspaceView .launch{grid-template-columns:repeat(4,minmax(0,1fr))}
+#workspaceView .launch button{overflow-wrap:anywhere}
+@media(max-width:740px){#workspaceView .launch{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#workspaceView .readouts .mix{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+.readouts progress{accent-color:#d5ef94;max-width:45%}
+@media(min-width:900px){html body #appShell #mainContent #workspaceView[data-page=executive] .executive-hero{padding:42px 28px!important}}
+@media(prefers-reduced-motion:no-preference){
+#workspaceView :is(.launch button,.readouts article,.freightJob,.ledgerSide,.estate-heading,.executive-hero,.chart-grid-2>.luxury-card){transition:transform .19s ease-out,box-shadow .22s;transform-style:preserve-3d}
+#workspaceView .illuminated{transform:perspective(960px) translateY(-4px) rotateX(var(--rx)) rotateY(var(--ry))!important;box-shadow:0 20px 38px -15px #10392e55,inset 0 1px #ffffff80!important;position:relative}
+.illuminated:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(ellipse at var(--mx) var(--my),#fff7c82e,transparent 62%)}
+.illuminated :is(h2,h3,.arcMeter,img){transform:translateZ(12px)}
+#workspaceView .illuminated.executive-hero{background-position:50% 50%,50% var(--pan)!important}
+#workspaceView .arcMeter{animation:riseMeter .85s cubic-bezier(.22,1,.36,1);transform-origin:bottom}
+@keyframes riseMeter{from{opacity:0;transform:perspective(480px) rotateX(65deg) scale(.75)}}
+}
+html body #appShell #mainContent #workspaceView[data-page=executive] .luxury-card.executive-hero{
+min-height:clamp(320px,40vh,460px)!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:space-between!important;gap:36px;padding:clamp(22px,3vw,48px)!important;background:linear-gradient(90deg,#05291ee8,transparent 84%),linear-gradient(0deg,#071f19cc,transparent 55%),url('../assets/images/hero_banner.jpg') center 48%/cover!important}
+#workspaceView .executive-hero header{display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:20px;max-width:100%}
+#workspaceView .executive-hero header h2{font:500 clamp(34px,4.4vw,70px)/1.1 Georgia,serif!important;color:white!important;overflow-wrap:anywhere}
+#workspaceView .fieldStats{display:flex;gap:clamp(16px,3vw,56px);max-width:100%;position:relative;z-index:1}
+#workspaceView .fieldStats .pulseRow{display:flex;flex-direction:column-reverse;align-items:start;justify-content:end;gap:4px;color:white;font-size:14px;border:0;padding:0;min-width:0;overflow-wrap:anywhere}
+#workspaceView .fieldStats .pulseRow b{font:600 clamp(24px,2.6vw,42px)/1.1 var(--font-ui);color:#ffedbe}
+@media(max-width:600px){#workspaceView .fieldStats .pulseRow{font-size:12px;flex:1}#workspaceView .fieldStats{width:100%}#workspaceView .executive-hero .status-pill{white-space:normal!important}}
+@media(prefers-reduced-motion:no-preference){html body #appShell #mainContent #workspaceView[data-page=executive] .luxury-card.executive-hero.illuminated{background-position:center,center,center var(--pan)!important}}
+html body #appShell #sidebar#sidebar{background:linear-gradient(158deg,#183f34,#08281f 78%)!important;--text-primary:#fff;--text-secondary:#bad1c4;color:#fff;box-shadow:0 14px 36px #072d2414!important;border:0}
+html body #appShell #sidebar .brand-name{font:600 26px Georgia,serif!important;color:#fffbe8!important}
+#sidebar .brand-header img{background:#fffcf2;padding:4px;border-radius:13px!important}
+html body #appShell #sidebar>div:first-child>div:nth-child(2),html body #appShell #sidebar .sidebar-user-card{background:#ffffff0d!important;border:1px solid #ffffff17!important;border-radius:16px!important}
+html body #appShell #sidebar .nav-item-btn{color:#e0efe5!important;font-size:14px!important;min-height:42px;padding:10px 13px!important;border-radius:13px!important;transition:background .2s,transform .2s}
+html body #appShell #sidebar .nav-item-btn:is(:hover,:focus-visible){background:#ffffff18!important}
+html body #appShell #sidebar .nav-item-btn.active{background:#dcf1aa!important;color:#13382c!important;box-shadow:0 5px 16px #041a192e!important}
+html body #appShell #sidebar .nav-item-btn img{filter:brightness(0) invert(1)!important}
+html body #appShell #sidebar .nav-item-btn.active img{filter:brightness(.15)!important}
+html body #appShell #mainContent #topBar#topBar{background:var(--bg-surface)!important;color:var(--text-primary)!important;box-shadow:0 6px 24px #16392d0a;border:1px solid #879a8a38;gap:12px;height:auto!important;padding:12px 18px!important}
+.studioTools{border:none;padding:13px 18px;border-radius:14px;background:#174c39;color:white;font:600 14px var(--font-ui);cursor:pointer}
+#topBar .studioTray:not(.expanded){display:none!important}
+#topBar .studioTray.expanded{display:grid!important;grid-template-columns:1fr 1fr;position:absolute!important;right:8px;top:100%;width:min(380px,94vw);padding:16px;gap:10px;background:var(--bg-surface);border:1px solid #82908744;border-radius:18px;box-shadow:0 18px 48px #152d2740;z-index:100}
+#topBar .studioTray>*{min-width:0;white-space:normal!important;height:auto!important}
+@media(min-width:1000px){
+html body #appShell #sidebar#sidebar{margin:10px;height:calc(100dvh - 20px)!important;border-radius:24px;overflow-y:auto;scrollbar-width:thin}
+#sidebarNavList li[data-section]:before{display:block;content:attr(data-section);font:600 11px/1.4 var(--font-ui);letter-spacing:.09em;text-transform:uppercase;color:#a5c2af;padding:14px 12px 6px}
+html body #appShell #mainContent #topBar#topBar{margin:10px 18px;border-radius:20px;top:8px}
+#topBar>div:first-child{flex:1;min-width:0}
+}
+@media(max-width:999px){#appShell #mainContent #topBar{flex-wrap:wrap}#topBar .studioTray.expanded{right:2vw}}
