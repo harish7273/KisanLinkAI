@@ -1525,39 +1525,37 @@
       const completedOrders = ov.completed_orders ?? ds.orders.filter(o => ['Delivered', 'Settled'].includes(o.status)).length;
       const escrowHeld = ov.escrow_held_amount ?? 0;
 
+      const word=(en,ta,hi)=>({ta,hi}[i18n.locale]||en);
+      const countState=k=>kycSource.filter(u=>String(u.kycStatus).toUpperCase()===k).length;
+      const approved=countState('APPROVED'),rejected=countState('REJECTED'),pending=kycSource.filter(u=>ds._isPendingVerificationStatus(u.kycStatus)).length;
+      const rate=Math.round(100*approved/Math.max(1,kycSource.length));
+      const row=(label,n)=>`<div class="pulseRow">${label}<b>${Number(n).toLocaleString('en-IN')==='NaN'?'–':Number(n).toLocaleString('en-IN')}</b></div>`;
+      const mix=new Map();
+      for(const o of ds.orders){const k=o.crop||o.productName||o.items?.[0]?.name;if(k)mix.set(k,(mix.get(k)||0)+1)}
       container.innerHTML = `
         <!-- Executive workspace -->
         <div class="luxury-card executive-hero">
-          <div class="fieldView" aria-hidden="true"></div>
-          <button class="motionSwitch" aria-label="Pause animation" onclick="const paused=this.parentNode.classList.toggle('paused');this.textContent=paused?'\u25b6':'\u2161';this.setAttribute('aria-label',paused?'Play animation':'Pause animation')">&#8545;</button>
-          <button class="orderGlass" onclick="navigateTo('#/admin/orders')" style="--share:${100*completedOrders/Math.max(1,completedOrders+activeOrders)}%">
-            <span class="orbit" aria-hidden="true"></span>
-            <span><b>${activeOrders}</b> ${t('active_orders_title')}<br><b>${completedOrders}</b> ${t('completed_orders_title')}</span>
-            <span aria-hidden="true">&#8599;</span>
-          </button>
-          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
-            <div>
-              <div class="status-pill ${!ds.isLiveConnected ? 'status-danger' : (ds.isProductionRealMode() ? 'status-success' : 'status-warning')}" style="margin-bottom: 8px;">
+<header>              <div class="status-pill ${!ds.isLiveConnected ? 'status-danger' : (ds.isProductionRealMode() ? 'status-success' : 'status-warning')}" style="margin-bottom: 8px;">
                 <span class="status-dot"></span>
                 ${!ds.isLiveConnected ? t('offline_cache_badge') : (ds.isProductionRealMode() ? t('live_mode_badge') : t('sample_mode_badge'))}
               </div>
-              <h2 style="font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-primary);">
-                ${t('nav_executive')}
-              </h2>
-              <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">
-                ${farmerCount} ${t('total_farmers_title')} · ${buyerCount} ${t('total_buyers_title')} · ${partnerCount} ${t('total_partners_title')}
-              </p>
-            </div>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <button class="btn btn-secondary" onclick="navigateTo('#/admin/field-kyc')">${t('nav_verification_centre')}</button>
-              <button class="btn btn-secondary" onclick="navigateTo('#/admin/orders')">${t('nav_orders')}</button>
-              <button class="btn btn-secondary" onclick="exportFinanceCsv()">${t('action_export')}</button>
-              <button class="btn btn-primary" onclick="verifyAuditIntegrityAction()">${t('action_audit')}</button>
-
-              </div>
-          </div>
-        </div>
-
+<h2>${t('nav_executive')}</h2></header>
+<section class="canopy">
+<article><h3>${word('Verification readiness','சரிபார்ப்பு நிலை','सत्यापन स्थिति')}</h3>
+<div class="arcMeter" style="--angle:${rate*1.8}deg"><strong>${kycSource.length?rate+'%':'–'}</strong></div>
+${[[t('tab_approved'),approved],[t('tab_pending'),pending],[t('tab_rejected'),rejected]].map(([label,count])=>row(label,count)).join('')}
+<button onclick="navigateTo('#/admin/field-kyc')">${t('nav_verification_centre')} • ${pending}</button>
+<button onclick="navigateTo('#/admin/orders')">${t('nav_orders')} • ${activeOrders}</button>
+<button onclick="verifyAuditIntegrityAction()">${t('action_audit')}</button></article>
+<div class="garden">
+<div class="botanic"><i></i><i></i><i></i></div>
+${[[t('nav_verification_centre'),"navigateTo('#/admin/field-kyc')"],[word('Assisted access','உதவி','सहायता'),'openAssistedWorkspace()'],[word('Market prices','சந்தை விலை','मंडी भाव'),"document.getElementById('marketOpen').click()"],[word('Transactions','பரிவர்த்தனைகள்','लेनदेन'),'openTransactionArchive()'],[t('nav_fleet'),"navigateTo('#/admin/operations')"],[t('nav_quality'),"navigateTo('#/admin/quality')"],[t('nav_finance'),"navigateTo('#/admin/finance')"],[t('action_export'),'exportFinanceCsv()']].map(([label,action])=>`<button onclick="${action}">${label}</button>`).join('')}
+</div>
+<article><h3>${word('Operations','செயல்பாடுகள்','संचालन')}</h3>
+${row(t('active_orders_title'),activeOrders)}${row(t('active_fleet_title'),ov.active_fleet??'–')}${row(t('total_farmers_title'),farmerCount)}${row(t('total_buyers_title'),buyerCount)}${row(t('total_partners_title'),partnerCount)}
+${[...mix].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([name,n])=>`<div class="mix"><span>${String(name).replaceAll('&','&amp;').replaceAll('<','&lt;')}</span><progress value="${n}" max="${ds.orders.length}"></progress> ${n}</div>`).join('')}
+</article></section>
+<div class="cropDock">${[['Tomato','தக்காளி','टमाटर'],['Onion','வெங்காயம்','प्याज'],['Banana','வாழை','केला'],['Mango','மாம்பழம்','आम'],['Paddy','நெல்','धान']].map(names=>`<button onclick="document.getElementById('marketOpen').click();document.getElementById('marketSearch').value='${names[0]}';document.getElementById('marketForm').requestSubmit()">${word(...names)}</button>`).join('')}</div></div>
         <div class="desk-actions">
           <button type="button" onclick="openAssistedWorkspace()">Assisted services</button>
           <button type="button" onclick="openDocumentCheck()">Document review assistant</button>
