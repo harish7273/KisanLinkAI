@@ -61,29 +61,59 @@
  if(area==='operations'){
  const card=view.querySelector('#adminMap')?.parentElement;
  if(!card)return;
- const queue=make('section','dispatchQueue');
- const orders=ds.orders.filter(o=>o.status==='In Transit');
- const label=make('h3','',t('status_transit')+' ('+orders.length+')');
- const search=make('input','findJob');search.type='search';
- search.placeholder=tx('Search ID, driver, crop or place','எண், ஓட்டுநர், பயிர், இடம்','आईडी, चालक, फसल या स्थान');
+ const board=make('section','freight');
+ const pane=make('div','manifest'),detail=make('aside','consignment');
+ const search=make('input','findJob'),tabs=make('div','tripTabs'),list=make('div','freightList');
+ search.type='search';search.placeholder=tx('Search orders, crops, drivers or towns','ஆர்டர், பயிர், ஓட்டுநர், ஊர்','ऑर्डर, फसल, चालक या शहर');
  search.setAttribute('aria-label',search.placeholder);
- queue.append(label,search);
- const scroll=make('div','jobList');queue.append(scroll);
- for(const o of orders){
- const b=make('button','job');b.type='button';
- const line=make('span','jobTop');line.append(make('b','',o.orderId),make('span','',o.qty));
- b.append(line,make('strong','',o.crop),make('span','routeLine',[o.farmerLocation,o.deliveryAddress].filter(Boolean).join('  /  ')),make('span','driverName',o.driver));
- b.onclick=()=>inspectOrderAction(o.orderId);scroll.append(b)
+ const stage=['Posted','Assigned','In Transit','Out for Delivery','Delivered','Settled'];
+ const words={'':tx('All','அனைத்தும்','सभी'),Posted:tx('Created','உருவாக்கப்பட்டது','बनाया गया'),Assigned:tx('Assigned','ஒதுக்கப்பட்டது','आवंटित'),'In Transit':t('status_transit'),'Out for Delivery':tx('Out for delivery','விநியோகத்தில்','वितरण के लिए निकला'),Delivered:t('status_delivered'),Settled:tx('Completed','முடிந்தது','पूर्ण'),Accepted:tx('Accepted','ஏற்றது','स्वीकृत'),Cancelled:tx('Cancelled','ரத்து','रद्द'),Disputed:tx('Disputed','சர்ச்சை','विवाद'),'Ready Pickup':tx('Ready for pickup','சேகரிக்க தயார்','पिकअप के लिए तैयार')};
+ const orders=ds.orders,states=['',...new Set([...stage,...orders.map(o=>o.status)])].filter(k=>!k||orders.some(o=>o.status===k));
+ let filter=orders.some(o=>o.status==='In Transit')?'In Transit':'',chosen=null;
+ const info=(k,v)=>{const box=make('div','freightField');box.append(make('small','',k),make('strong','',v||'–'));return box};
+ const crop=o=>(lang==='ta'?o.cropTamil:lang==='hi'?o.cropHindi:'')||o.crop;
+ const pickup=tx('Pickup','எடுக்கும் இடம்','पिकअप'),drop=tx('Delivery address','சேருமிடம்','डिलीवरी पता'),carrier=tx('Carrier','ஓட்டுநர்','वाहक');
+ function ticket(o){
+ const box=make('div','ticket');
+ const top=make('div','ticketTop');
+ const pill=make('span','waybill',words[o.status]||o.status);pill.dataset.stage=o.status;
+ top.append(make('b','',String(o.orderId).startsWith('#')?o.orderId:'#'+o.orderId),pill);
+ const art=make('img','cargoArt');art.alt='';
+ const type=String(o.vehicleType||'').toLowerCase();
+ art.src='assets/vehicles/vehicle_'+(/bike|two.wheeler/.test(type)?'bike':/reefer|cold/.test(type)?'reefer':/auto|three.wheeler/.test(type)?'mini_truck':'tata_ace')+'.svg';
+ box.append(top,info(drop,o.deliveryAddress),info(pickup,o.farmerLocation),info(crop(o),o.qty),art);
+ return box
  }
- const empty=make('p','',tx('No matching deliveries','பொருந்தும் விநியோகங்கள் இல்லை','कोई डिलीवरी नहीं मिली'));
- queue.append(empty);
- search.oninput=()=>{let n=0;const q=search.value.toLocaleLowerCase().trim();
- for(const job of scroll.children){job.hidden=!job.textContent.toLocaleLowerCase().includes(q);if(!job.hidden)n++}
- label.textContent=t('status_transit')+' ('+n+')';empty.hidden=n!==0;scroll.hidden=!n;scroll.scrollTop=0};
- search.oninput();
+ function show(o,clicked){
+ chosen=o;detail.replaceChildren();
+ for(const el of list.children)el.setAttribute('aria-pressed',String(el.dataset.id===String(o.orderId)));
+ detail.append(make('h3','',tx('Shipment','சரக்கு','शिपमेंट')+' #'+o.orderId),ticket(o));
+ const rail=make('div','stopRail');
+ const idx=stage.indexOf(o.status==='Ready Pickup'?'Assigned':o.status==='Accepted'?'Posted':o.status);
+ if(idx>=0){stage.forEach((k,i)=>rail.append(make('span',i<=idx?'reached':'',words[k])));detail.append(rail)}
+ const facts=make('div','facts');
+ facts.append(info(carrier,o.driver),info(tx('Farmer','விவசாயி','किसान'),o.farmer),info(tx('Transport','போக்குவரத்து','परिवहन'),o.vehicleType),info(tx('Order value','ஆர்டர் மதிப்பு','ऑर्डर मूल्य'),o.gross));
+ const open=make('button','inspectFreight',tx('Order details','ஆர்டர் விவரம்','ऑर्डर विवरण'));open.onclick=()=>inspectOrderAction(o.orderId);
+ const map=make('button','inspectFreight',t('nav_fleet'));map.onclick=()=>card.scrollIntoView({block:'center'});
+ detail.append(facts,open,map);
+ if(clicked&&matchMedia('(max-width:900px)').matches)detail.scrollIntoView({block:'start'})
+ }
+ function paint(){
+ const q=search.value.toLocaleLowerCase().trim().replace(/^#/,'');
+ const hits=orders.filter(o=>[o.orderId,o.driver,crop(o),o.crop,o.farmer,o.deliveryAddress,o.farmerLocation].join(' ').toLocaleLowerCase().includes(q));
+ tabs.replaceChildren();list.replaceChildren();detail.replaceChildren();
+ for(const key of states){
+ const n=key?hits.filter(o=>o.status===key).length:hits.length;
+ const tab=make('button','',(words[key]||key)+' '+n);tab.setAttribute('aria-pressed',String(key===filter));tab.onclick=()=>{filter=key;paint()};tabs.append(tab)}
+ const rows=hits.filter(o=>!filter||o.status===filter);
+ for(const o of rows){const b=make('button','freightJob');b.dataset.id=o.orderId;b.append(ticket(o));b.onclick=()=>show(o,true);list.append(b)}
+ if(rows.length)show(rows.includes(chosen)?chosen:rows[0]);else list.append(make('p','',tx('No matching deliveries','பொருத்தங்கள் இல்லை','कोई मिलान नहीं')));
+ list.scrollTop=0;
+ }
+ search.oninput=paint;pane.append(search,tabs,list);board.append(pane,detail);head.after(board);paint();
  const tag=make('span','dispatchTag',ds.isLiveConnected&&ds.isProductionRealMode()?tx('Route preview','பாதை முன்னோட்டம்','मार्ग पूर्वावलोकन'):tx('Sample routes','மாதிரி பாதைகள்','नमूना मार्ग'));
  card.querySelector('h3').append(tag);
- card.classList.add('dispatchMap');card.after(queue);
+ card.classList.add('dispatchMap');
  return
  }
  if(!rows||!Array.isArray(rows[0])||!rows[0].length)return;
